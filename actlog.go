@@ -58,6 +58,9 @@ var actionNames = map[string]string{
 	"/api/m/regen-files":    "Обновление файлов подключения",
 	"/api/m/port-set":       "Смена порта AmneziaWG",
 	"/api/m/sec-fix":        "Исправления безопасности",
+	"/api/m/scripts-update": "Обновление скриптов AmneziaWG",
+	"/api/m/kmod-update":    "Обновление модуля ядра AmneziaWG",
+	"/api/m/awg-update":     "Обновление AmneziaWG",
 }
 
 var taskNames = map[string]string{"update": "обновление пакетов", "uninstall": "удаление VPN"}

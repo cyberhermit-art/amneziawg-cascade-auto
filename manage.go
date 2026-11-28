@@ -480,7 +480,7 @@ echo "@@EP $(grep -oP '^AWG1_ENDPOINT="\K[^"]+' /root/awg/awg-routing.sh 2>/dev/
 echo "@@RB $([ -f /run/reboot-required ] && echo 1)"
 R=/root/awg/awg-routing.sh; S=ipdeny
 grep -q '^RU_ZONE_EXTRA_URL="h' $R 2>/dev/null && S="$S + MaxMind"
-grep -q '^RU_ZONE_EXTRA2_URL="h' $R 2>/dev/null && { S="$S + DB-IP"; grep -q 'KS_TABLE' $R && echo "@@XL 1"; }
+grep -q '^RU_ZONE_EXTRA2_URL="h' $R 2>/dev/null && { S="$S + DB-IP"; grep -q 'KS_TABLE' $R && grep -q '^RU_ZONE_ALT_URL=' $R && echo "@@XL 1"; }
 echo "@@SRC $S"
 echo "@@FF $(systemctl is-active --quiet awgc-dns 2>/dev/null && echo -n 'dns ')$([ -s /root/awg/awgc-eu.txt ] && echo -n 'eu ')$([ -s /root/awg/awgc-exclude.txt ] && echo -n 'excl ')$(systemctl is-active --quiet awgc-agent.timer 2>/dev/null && echo -n 'agent ')$(systemctl is-active --quiet awgc-mtproto 2>/dev/null && echo -n 'mtproto')"
 F=/etc/amnezia/amneziawg/awg1.conf; [ -f $F ] && { grep -qi '^[[:space:]]*HeaderProtectionKey[[:space:]]*=' $F && echo "@@EUP 3.1" || echo "@@EUP 2.0"; }
@@ -1116,4 +1116,5 @@ func registerManage(mux *http.ServeMux) {
 		registerRegenFiles(mux)
 	}
 	mux.HandleFunc("/api/m/routing-update", mapi(mRoutingUpdate))
+	registerAWGUpdate(mux)
 }

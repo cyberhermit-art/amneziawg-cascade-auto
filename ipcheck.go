@@ -36,7 +36,7 @@ type ruList struct {
 }
 
 var ruLists = []ruList{
-	{"rir", "Реестр RIPE (ipdeny)", []string{defaultRUZoneURL, "https://raw.githubusercontent.com/bivlked/amneziawg-installer/v5.37.0/cascade/ru.zone"}},
+	{"rir", "Реестр RIPE (ipdeny)", []string{defaultRUZoneURL, altRUZoneURL, snapshotRUZoneURL}},
 	{"maxmind", "MaxMind GeoLite2", []string{extraRUZoneURL}},
 	{"dbip", "DB-IP", []string{"https://raw.githubusercontent.com/v2fly/geoip/release/text/ru.txt"}},
 }
@@ -92,7 +92,7 @@ func loadRUList(l ruList) ([]netip.Prefix, error) {
 		if !strings.Contains(s, "/") {
 			s += "/32"
 		}
-		if p, err := netip.ParsePrefix(s); err == nil {
+		if p, err := netip.ParsePrefix(s); err == nil && p.Addr().Is4() && p.Bits() >= 8 {
 			out = append(out, p.Masked())
 		}
 	}

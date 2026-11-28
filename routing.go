@@ -18,6 +18,9 @@ import (
 const (
 	defaultRUZoneURL = "https://www.ipdeny.com/ipblocks/data/aggregated/ru-aggregated.zone"
 	extraRUZoneURL   = "https://raw.githubusercontent.com/antonme/GeoIP/master/russia.ipv4.cidr.txt"
+	// второй живой источник реестра (если ipdeny недоступен) и снимок из релиза установщика
+	altRUZoneURL      = "https://raw.githubusercontent.com/ipverse/country-ip-blocks/master/country/ru/ipv4-aggregated.txt"
+	snapshotRUZoneURL = "https://raw.githubusercontent.com/bivlked/amneziawg-installer/v6.3.12/cascade/ru.zone"
 )
 
 // routingTemplate — awg-routing.sh из встроенного cascade-setup.sh.

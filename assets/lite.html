@@ -425,9 +425,13 @@ ru: {
   updNone:"не требуются", updReboot:"ждут перезагрузки", sshOk:"доступен, {0} мс", sshBad:"не отвечает", sshVia:"через транзит (напрямую закрыт — возможно, адрес заблокирован в РФ; VPN это не мешает)",
   srvRUcard:"Вход (Россия)", srvEUcard2:"Выход", srvEUcard3:"Транзит", srvEXcard:"Выход",
   aUpdate:"Обновить пакеты", aReboot:"Перезагрузить", aIp:"Сменить IP…", aUninst:"Удалить VPN…",
+  aAwg:"Обновить AmneziaWG", awgT:"Обновление AmneziaWG: сервер {0}", awgBusy:"Скачиваю скрипты из последнего релиза, проверяю подпись, обновляю модуль ядра (может занять несколько минут)…",
+  awgScr:"Скрипты управления обновлены: {0} → {1}. Подпись автора проверена, пользователи и ключи не менялись.", awgSame:"Скрипты управления уже последней версии ({0}).", awgScrErr:"Скрипты не обновлены: {0}",
+  awgKOk:"Модуль ядра {0} — с исправлением ошибки I1–I5.", awgKRb:"Исправленный модуль ядра {0} установлен и заработает после перезагрузки сервера.", awgKFail:"Исправленный модуль ядра не установился — попробуйте позже.", awgKErr:"Модуль ядра не обновлён: {0}",
+  awgKForce:"Модуль ядра {0} содержит ошибку I1–I5 (amneziawg-linux-kernel-module#233), а исправленного выпуска через apt для него нет (линия 2.0 или модуль из закреплённого исходника). Исправление — повторный запуск свежего установщика с --force: ключи и пользователи сохранятся, будут перезагрузки. Программа этого сама не делает. Если на сервере нет других пользователей и посторонних программ, ошибкой воспользоваться некому.",
   sCheck:"Проверить адреса серверов", sRestart:"Перезапустить VPN", sInfo:"Проверено в {0} · обновляется каждые 30 с",
   restartQ:"Перезапустить VPN?", restartText:"Службы VPN и туннеля перезапустятся. У пользователей связь пропадёт на несколько секунд и восстановится сама.", restartB:"Перезапустить", restarted:"VPN перезапущен",
-  routingT:"Доступно обновление маршрутизации", routingText:"Защита от утечки: если туннель к зарубежному серверу упадёт, зарубежный трафик будет заблокирован, а не уйдёт с адреса вашего сервера. Плюс полный список российских сетей. Пользователей это не затронет.", routingB:"Обновить маршрутизацию", routingDone:"Маршрутизация обновлена: российских сетей — {0}",
+  routingT:"Доступно обновление маршрутизации", routingText:"Защита от утечки: если туннель к зарубежному серверу упадёт, зарубежный трафик будет заблокирован, а не уйдёт с адреса вашего сервера. Плюс полный список российских сетей, запасной источник списка и проверка списков от ошибочных сетей. Пользователей это не затронет.", routingB:"Обновить маршрутизацию", routingDone:"Маршрутизация обновлена: российских сетей — {0}",
   fullNote:"На этом каскаде включены функции полной версии программы: {0}. Lite их не показывает и не меняет — они продолжают работать. Настроить их можно в полной версии.",
   ffdns:"«Домены РФ»", ffeu:"«Через EU»", ffexcl:"«Мимо VPN»", ffagent:"агент с уведомлениями в Telegram", ffmtproto:"MTProto-прокси для Telegram", vpnFlag:"Помечен как VPN/прокси (ip-api.com)", yes:"да", no:"нет",
   delAll:"Удалить весь каскад", delAllText2:"VPN будет удалён с обоих серверов (сначала RU, затем EU). Сами VPS останутся.", delAllText3:"VPN будет удалён со всех трёх серверов (RU, транзит, выход). Сами VPS останутся.", delAllB:"Удалить каскад…",
@@ -554,9 +558,13 @@ en: {
   updNone:"none needed", updReboot:"waiting for reboot", sshOk:"reachable, {0} ms", sshBad:"not responding", sshVia:"via the transit (blocked directly — the address may be blocked in Russia; the VPN is not affected)",
   srvRUcard:"Entry (Russia)", srvEUcard2:"Exit", srvEUcard3:"Transit", srvEXcard:"Exit",
   aUpdate:"Update packages", aReboot:"Reboot", aIp:"Change IP…", aUninst:"Remove VPN…",
+  aAwg:"Update AmneziaWG", awgT:"AmneziaWG update: {0} server", awgBusy:"Downloading the scripts from the latest release, checking the signature, updating the kernel module (may take a few minutes)…",
+  awgScr:"Management scripts updated: {0} → {1}. The author's signature was verified; users and keys are unchanged.", awgSame:"Management scripts are already the latest version ({0}).", awgScrErr:"Scripts not updated: {0}",
+  awgKOk:"Kernel module {0} includes the I1–I5 fix.", awgKRb:"The fixed kernel module {0} is installed and takes effect after the server reboots.", awgKFail:"The fixed kernel module did not install — try again later.", awgKErr:"Kernel module not updated: {0}",
+  awgKForce:"Kernel module {0} has the I1–I5 bug (amneziawg-linux-kernel-module#233), and there is no fixed build for it via apt (line 2.0 or a module built from pinned source). The fix is re-running a fresh installer with --force: keys and users are kept, the server reboots along the way. The app does not do this itself. If nobody else and no third-party programs use the server, nobody can exploit the bug.",
   sCheck:"Check server addresses", sRestart:"Restart VPN", sInfo:"Checked at {0} · refreshes every 30 s",
   restartQ:"Restart VPN?", restartText:"The VPN and tunnel services restart. Users lose connection for a few seconds, then it comes back on its own.", restartB:"Restart", restarted:"VPN restarted",
-  routingT:"Routing update available", routingText:"Leak protection: if the tunnel to the foreign server goes down, foreign traffic is blocked instead of leaving from your server's address. Plus the full list of Russian networks. Users are not affected.", routingB:"Update routing", routingDone:"Routing updated: {0} Russian networks",
+  routingT:"Routing update available", routingText:"Leak protection: if the tunnel to the foreign server goes down, foreign traffic is blocked instead of leaving from your server's address. Plus the full list of Russian networks, a backup list source and checks that reject lists with bogus networks. Users are not affected.", routingB:"Update routing", routingDone:"Routing updated: {0} Russian networks",
   fullNote:"Full-edition features are enabled on this cascade: {0}. Lite does not show or change them — they keep working. Configure them in the full edition.",
   ffdns:"Russian domains", ffeu:"Via EU", ffexcl:"Bypass VPN", ffagent:"agent with Telegram notifications", ffmtproto:"MTProto proxy for Telegram", vpnFlag:"Flagged as VPN/proxy (ip-api.com)", yes:"yes", no:"no",
   delAll:"Remove the whole cascade", delAllText2:"VPN is removed from both servers (RU first, then EU). The VPS themselves stay.", delAllText3:"VPN is removed from all three servers (RU, transit, exit). The VPS themselves stay.", delAllB:"Remove cascade…",
@@ -1219,7 +1227,7 @@ function renderStatus(st){
     $("sChain").classList.remove("hidden");
   } else $("sChain").classList.add("hidden");
   // карточки серверов
-  const acts = r => '<div class="acts"><button data-mt="update" data-s="'+r+'">'+esc(T("aUpdate"))+'</button><button data-mt="reboot" data-s="'+r+'">'+esc(T("aReboot"))+'</button><button data-mt="ip" data-s="'+r+'">'+esc(T("aIp"))+'</button><button class="del" data-mt="uninstall" data-s="'+r+'">'+esc(T("aUninst"))+'</button></div>';
+  const acts = r => '<div class="acts"><button data-mt="update" data-s="'+r+'">'+esc(T("aUpdate"))+'</button><button data-mt="reboot" data-s="'+r+'">'+esc(T("aReboot"))+'</button><button data-mt="ip" data-s="'+r+'">'+esc(T("aIp"))+'</button><button data-mt="awg" data-s="'+r+'">'+esc(T("aAwg"))+'</button><button class="del" data-mt="uninstall" data-s="'+r+'">'+esc(T("aUninst"))+'</button></div>';
   const kv = rows => '<dl class="kv">'+rows.filter(Boolean).map(([k, v]) => '<dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd>').join("")+'</dl>';
   const card = (r, title, rows) => '<section class="card" style="display:flex;flex-direction:column;gap:10px"><h2 class="row" style="gap:8px;font-size:15px"><span class="tag '+r+'">'+r.toUpperCase()+'</span>'+esc(title)+'</h2>'+kv(rows)+acts(r)+'</section>';
   let cards = card("ru", T("srvRUcard"), [[T("kAddr"), cur.ruHost], st.ruReachable && [T("kUp"), fmtUp(st.uptime)], st.ruReachable && [T("kLoad"), st.load], st.ruProto && [T("kProto"), "AmneziaWG " + st.ruProto], st.ruReachable && [T("kUpd"), T(st.rebootRequired ? "updReboot" : "updNone")]]);
@@ -1246,9 +1254,28 @@ $("sCards").onclick = e => {
   if (a === "update") askUpdate(t);
   if (a === "reboot") askReboot(t);
   if (a === "ip") askIPChange(t);
+  if (a === "awg") askAwg(t);
   if (a === "uninstall") askUninstall([t]);
 };
 $("sDelAll").onclick = () => askUninstall(["ru","eu","ex"].filter(t => t === "ru" || hostOf(t)));
+
+// ---- обновление AmneziaWG (скрипты и модуль ядра) ----
+async function askAwg(t){
+  modal('<h2>'+esc(T("awgT", SRV(t)))+'</h2><p class="muted">'+spin(T("awgBusy"))+'</p>', true);
+  let r; try { r = await call("/api/m/awg-update", {id:cur.id, target:t}); }
+  catch(e){ modal('<h2>'+esc(T("awgT", SRV(t)))+'</h2><div class="err on">'+esc(e.message)+'</div><div class="row"><button class="btn" id="awgOk">'+esc(T("gotIt"))+'</button></div>'); $("awgOk").onclick = closeModal; return; }
+  const ok = [], bad = [];
+  if (r.scriptsError) bad.push(T("awgScrErr", r.scriptsError)); else ok.push(r.same ? T("awgSame", r.manage) : T("awgScr", r.old, r.manage));
+  if (r.kmodError) bad.push(T("awgKErr", r.kmodError));
+  else if (r.kmodState === "ok") ok.push(T("awgKOk", r.kmod));
+  else if (r.kmodState === "reboot") bad.push(T("awgKRb", r.kmodNew));
+  else if (r.kmodState === "apt") bad.push(T("awgKFail"));
+  else if (r.kmodState === "force") bad.push(T("awgKForce", r.kmod));
+  modal('<h2>'+esc(T("awgT", SRV(t)))+'</h2>'+ok.map(x => '<div class="hint">'+esc(x)+'</div>').join("")+bad.map(x => '<div class="err on">'+esc(x)+'</div>').join("")+
+    '<div class="row"><button class="btn" id="awgOk">'+esc(T("gotIt"))+'</button>'+(r.kmodState === "reboot" ? '<button class="btn ghost" id="awgRb">'+esc(T("aReboot"))+'</button>' : '')+'</div>', true);
+  $("awgOk").onclick = closeModal;
+  if (r.kmodState === "reboot") $("awgRb").onclick = () => { closeModal(); askReboot(t); };
+}
 
 // ---- смена IP ----
 function askIPChange(t){

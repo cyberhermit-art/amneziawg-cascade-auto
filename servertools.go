@@ -213,6 +213,7 @@ type secRow struct {
 	Guard bool   `json:"guard"`
 	Apt   string `json:"apt"`
 	Error string `json:"error,omitempty"`
+	awgState
 }
 
 func secServers(p *Profile) []string {
@@ -230,24 +231,28 @@ func handleSecGet(m *mctx, _ toolReq) (any, error) {
 	roles := secServers(m.p)
 	rows := make([]secRow, len(roles))
 	var wg sync.WaitGroup
+	var latest string
+	wg.Add(1)
+	go func() { defer wg.Done(); latest = latestInstallerTag() }()
 	for i, role := range roles {
 		wg.Add(1)
 		go func(i int, role string) {
 			defer wg.Done()
 			row := secRow{Role: role}
-			out, _, _, err := getConn(m.p, role).lockedRun(secCheckCmd, nil, 30*time.Second)
+			out, _, _, err := getConn(m.p, role).lockedRun(secCheckCmd+"\n"+awgCheckCmd, nil, 45*time.Second)
 			if err != nil {
 				row.Error = err.Error()
 			} else {
 				kv := kvLines(out)
 				row.Guard = kv["IPG"] == "enabled"
 				row.Apt = kv["APT"]
+				row.awgState = parseAWGState(kv)
 			}
 			rows[i] = row
 		}(i, role)
 	}
 	wg.Wait()
-	return map[string]any{"rows": rows}, nil
+	return map[string]any{"rows": rows, "latest": latest}, nil
 }
 
 func handleSecFix(m *mctx, r toolReq) (any, error) {

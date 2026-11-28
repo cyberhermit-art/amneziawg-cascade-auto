@@ -444,7 +444,8 @@ u.ru{background:var(--ru)} u.eu{background:var(--eu)} u.ex{background:var(--ex)}
       <h2 class="sect">Исправления безопасности</h2>
       <div class="card">
         <p class="hint">Серверы, поставленные до 3 ноября 2026, не получили защиту от уязвимости ядра CVE-2026-98432 (правило, отбрасывающее TCP-пакеты с IP-опциями) и обновление apt против CVE-2026-109518. Программа поставит их на работающий сервер — VPN не прерывается.</p>
-        <div class="tablewrap"><table class="tbl" id="secTable"><thead><tr><th>Сервер</th><th>Защита ядра (ipopts-guard)</th><th>Версия apt</th><th class="r"></th></tr></thead><tbody><tr><td colspan="4" class="empty">Проверяю…</td></tr></tbody></table></div>
+        <p class="hint">Скрипты управления AmneziaWG установщик кладёт на сервер один раз и сам не обновляет — в новых выпусках исправлены ошибки (добавление и перевыпуск пользователей под блокировкой, проверка порта). Программа скачивает их из последнего релиза, проверяет подпись автора и только потом ставит; пользователи и ключи не меняются. Модуль ядра: в сборках до 3.1.20261113-02 есть ошибка разбора параметров I1–I5 (<a href="https://github.com/amnezia-vpn/amneziawg-linux-kernel-module/issues/233" target="_blank" rel="noopener">#233</a>), опасная, если на сервере есть другие пользователи или программы.</p>
+        <div class="tablewrap"><table class="tbl" id="secTable"><thead><tr><th>Сервер</th><th>Защита ядра (ipopts-guard)</th><th>Версия apt</th><th class="r"></th><th>Скрипты AmneziaWG</th><th>Модуль ядра</th></tr></thead><tbody><tr><td colspan="6" class="empty">Проверяю…</td></tr></tbody></table></div>
       </div>
       <div class="dzone"><div><b>Удалить весь каскад</b><span id="mtAllText">VPN будет удалён с обоих серверов (сначала RU, затем EU). Серверы вернутся к состоянию до установки, сами VPS останутся.</span></div><button class="btn small danger solid" id="mtAll">Удалить каскад…</button></div>
     </div>
@@ -940,7 +941,7 @@ async function refreshStatus(first){
 function renderStatus(st){
   const box=$("vCards"), pr=$("vProblems");
   if (!st){ pr.innerHTML='<p class="note"><span class="spin"></span> Проверяю серверы…</p>'; box.textContent=""; return; }
-  const upd = (st.ruReachable && st.routing==="active" && (!st.extraList || (st.transit && !st.transit.error && st.transit.conf && !st.transit.guard))) ? '<div class="hintbox"><b>Доступно обновление маршрутизации.</b> Главное в нём — защита от утечки: если туннель к зарубежному серверу упадёт, зарубежный трафик будет заблокирован, а не уйдёт в интернет с адреса сервера RU'+(st.transit?' или транзита':'')+' (адрес входа не должен светиться как адрес пользователя). Плюс полный список российских сетей (ipdeny + MaxMind + DB-IP). Кнопка «Обновить маршрутизацию» — ниже, в карточке сервера RU; связь у пользователей не прервётся.</div>' : '';
+  const upd = (st.ruReachable && st.routing==="active" && (!st.extraList || (st.transit && !st.transit.error && st.transit.conf && !st.transit.guard))) ? '<div class="hintbox"><b>Доступно обновление маршрутизации.</b> Главное в нём — защита от утечки: если туннель к зарубежному серверу упадёт, зарубежный трафик будет заблокирован, а не уйдёт в интернет с адреса сервера RU'+(st.transit?' или транзита':'')+' (адрес входа не должен светиться как адрес пользователя). Плюс полный список российских сетей (ipdeny + MaxMind + DB-IP), запасной источник ipverse на случай недоступности ipdeny и проверка списков: список с ошибочной сетью (например, короче /8) не будет принят. Кнопка «Обновить маршрутизацию» — ниже, в карточке сервера RU; связь у пользователей не прервётся.</div>' : '';
   pr.innerHTML = upd + (st.problems.length ? st.problems.map(p=>'<div class="problem">'+esc(p)+'</div>').join("") : '<div class="allgood">Всё в порядке: VPN работает, '+(st.threeHop?'туннели RU → транзит → выход активны':'туннель до EU активен')+', раздельная маршрутизация включена.</div>');
   $("vInfo").textContent = "Проверено в "+new Date().toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"})+" · обновляется каждые 30 с";
   if (!st.ruReachable){ box.textContent=""; return; }
@@ -1473,16 +1474,56 @@ $("eApply").onclick=async()=>{
 let dnsState=null;
 // ================= инструменты серверов =================
 const SRVN = t => t==="ru"?"RU":t==="ex"?"выход":(cur&&cur.exHost?"транзит":"EU");
+function verLT(a,b){ const x=a.split(".").map(Number), y=b.split(".").map(Number); for(let i=0;i<Math.max(x.length,y.length);i++){ const d=(x[i]||0)-(y[i]||0); if(d) return d<0; } return false; }
+const OKs=t=>'<span style="color:var(--ok)">'+esc(t)+'</span>', BADs=t=>'<span style="color:var(--err)">'+esc(t)+'</span>';
+function secScripts(x, latest, t){
+  if (x.noManage) return '<span class="note">—</span>';
+  if (!x.manage) return BADs("старше 5.7.0")+'<div class="note">обновляется только переустановкой</div>';
+  const old = latest && verLT(x.manage, latest);
+  return (old ? BADs(x.manage)+' <span class="note">есть '+esc(latest)+'</span>' : OKs(x.manage))+
+    (old || !latest ? ' <button class="btn small" data-scr="'+t+'">Обновить</button>' : '');
+}
+function secKmod(x, t){
+  const v = esc(x.kmod||"");
+  switch (x.kmodState){
+    case "none": return '<span class="note">не используется</span>';
+    case "ok": return OKs(x.kmod)+' <span class="note">исправлен</span>';
+    case "reboot": return BADs(x.kmod)+'<div class="note">исправленный '+esc(x.kmodNew)+' установлен, заработает после перезагрузки</div> <button class="btn small" data-krb="'+t+'">Перезагрузить…</button>';
+    case "apt": return BADs(x.kmod)+' <span class="note">ошибка I1–I5</span> <button class="btn small" data-kmod="'+t+'">Обновить модуль</button>';
+    case "force": return BADs(x.kmod)+' <span class="note">ошибка I1–I5, через apt не исправить</span> <button class="btn ghost small" data-kforce="'+t+'">Как исправить</button>';
+    default: return '<span class="note">'+(v||"?")+'</span>';
+  }
+}
 async function loadSec(){
   if (!cur) return; const id=cur.id, tb=$("secTable").tBodies[0];
   try { const r=await call("/api/m/sec-get",{id}); if(!cur||cur.id!==id) return;
     tb.innerHTML=r.rows.map(x=>{ const t=x.role.toLowerCase();
-      return '<tr><td><b>'+esc(SRVN(t))+'</b> <span class="note">'+esc(hostOf(t)||"")+'</span></td><td>'+(x.error?'<span class="note">'+esc(x.error)+'</span>':x.guard?'<span style="color:var(--ok)">есть</span>':'<span style="color:var(--err)">нет</span>')+'</td><td>'+esc(x.apt||"—")+'</td><td class="r">'+(x.error?'':'<button class="btn '+(x.guard?'ghost ':'')+'small" data-sec="'+t+'">'+(x.guard?'Применить ещё раз':'Применить')+'</button>')+'</td></tr>'; }).join("");
-  } catch(e){ tb.innerHTML='<tr><td colspan="4" class="empty">'+esc(e.message)+'</td></tr>'; }
+      return '<tr><td><b>'+esc(SRVN(t))+'</b> <span class="note">'+esc(hostOf(t)||"")+'</span></td>'+(x.error?'<td colspan="5"><span class="note">'+esc(x.error)+'</span></td>':
+        '<td>'+(x.guard?OKs("есть"):BADs("нет"))+'</td><td>'+esc(x.apt||"—")+'</td><td class="r"><button class="btn '+(x.guard?'ghost ':'')+'small" data-sec="'+t+'">'+(x.guard?'Применить ещё раз':'Применить')+'</button></td>'+
+        '<td>'+secScripts(x, r.latest||"", t)+'</td><td>'+secKmod(x, t)+'</td>')+'</tr>'; }).join("");
+  } catch(e){ tb.innerHTML='<tr><td colspan="6" class="empty">'+esc(e.message)+'</td></tr>'; }
 }
-$("secTable").onclick=e=>{ const b=e.target.closest("button[data-sec]"); if(!b) return; const t=b.dataset.sec;
-  runSimple("Исправления безопасности: "+SRVN(t), "Скачиваю свежий установщик, ставлю защиту и обновляю apt…", async()=>{ const r=await call("/api/m/sec-fix",{id:cur.id,target:t}); loadSec();
-    return {ok:r.guard, text:(r.guard?"Защита установлена. ":"Защита не установилась — подробности ниже. ")+"apt: "+(r.apt||"?"), log:(r.log||[]).join("\n")}; }); };
+$("secTable").onclick=e=>{ const b=e.target.closest("button"); if(!b) return; const d=b.dataset;
+  if (d.sec){ const t=d.sec;
+    runSimple("Исправления безопасности: "+SRVN(t), "Скачиваю свежий установщик, ставлю защиту и обновляю apt…", async()=>{ const r=await call("/api/m/sec-fix",{id:cur.id,target:t}); loadSec();
+      return {ok:r.guard, text:(r.guard?"Защита установлена. ":"Защита не установилась — подробности ниже. ")+"apt: "+(r.apt||"?"), log:(r.log||[]).join("\n")}; }); }
+  if (d.scr){ const t=d.scr;
+    runSimple("Скрипты AmneziaWG: "+SRVN(t), "Скачиваю скрипты из последнего релиза, проверяю подпись и ставлю на сервер…", async()=>{ const r=await call("/api/m/scripts-update",{id:cur.id,target:t}); loadSec();
+      return {ok:true, text:r.same?("На сервере уже последняя версия "+r.manage+"."):("Скрипты обновлены: "+r.old+" → "+r.manage+". Подпись проверена, пользователи и ключи не менялись.")}; }); }
+  if (d.kmod){ const t=d.kmod;
+    runSimple("Модуль ядра: "+SRVN(t), "apt-get install --only-upgrade amneziawg-dkms — сборка модуля может занять несколько минут…", async()=>{ const r=await call("/api/m/kmod-update",{id:cur.id,target:t}); loadSec(); const s=r.state||{};
+      const text = s.kmodState==="reboot" ? "Исправленный модуль "+s.kmodNew+" установлен. Он заработает после перезагрузки сервера — кнопка «Перезагрузить» в таблице или в «Обслуживании серверов»."
+        : s.kmodState==="ok" ? "Модуль исправлен: "+s.kmod+"."
+        : "Исправленная сборка не установилась (модуль "+(s.kmodNew||s.kmod||"?")+"). Подробности ниже; можно повторить позже.";
+      return {ok:r.ok, text, log:(r.log||[]).join("\n")}; }); }
+  if (d.krb) askReboot(d.krb);
+  if (d.kforce){ const t=d.kforce;
+    modal('<h2>Модуль ядра: '+esc(SRVN(t))+'</h2><p>На этом сервере модуль AmneziaWG линии 2.0 или собранный из закреплённого исходника (Debian 12, ядра старше 6.7, ARM). Исправленного выпуска через apt для него нет.</p>'+
+      '<p><b>Как исправить:</b> повторно запустить свежий установщик с ключом <code>--force</code>. Он поставит модуль из исправленного тега v3.1.20261113-02 и пройдёт шаги с перезагрузками; ключи, порт и файлы пользователей сохранятся, поколение протокола не меняется. На время установки VPN будет недоступен.</p>'+
+      '<pre class="tasklog" style="height:auto;min-height:0;margin:0 0 12px;white-space:pre-wrap;word-break:break-all">wget -O /root/install_amneziawg.sh https://github.com/bivlked/amneziawg-installer/releases/latest/download/install_amneziawg.sh\nsudo bash /root/install_amneziawg.sh --force</pre>'+
+      '<div class="hintbox">Перед этим сделайте резервную копию (вкладка «Резервные копии»), а после — проверьте состояние каскада и при необходимости нажмите «Обновить маршрутизацию». Программа этот шаг не выполняет сама. Если на сервере нет других пользователей и посторонних программ, ошибкой воспользоваться некому — с переустановкой можно не спешить.</div>'+
+      '<div class="actions"><button class="btn" id="kfOk">Понятно</button></div>'); $("mBody").parentElement.classList.add("wide"); $("kfOk").onclick=closeModal; }
+};
 // окно с итогом долгой операции
 async function runSimple(title, busy, fn){
   modal('<h2>'+esc(title)+'</h2><p class="note" id="rsBusy"><span class="spin"></span> '+esc(busy)+'</p><div id="rsOut"></div><div class="actions"><button class="btn ghost" id="rsClose">Закрыть</button></div>'); $("mBody").parentElement.classList.add("wide");
