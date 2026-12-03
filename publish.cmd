@@ -2,8 +2,8 @@
 rem Copyright (c) 2026 AACH
 rem SPDX-License-Identifier: MIT
 rem publish.cmd - отправляет программу на GitHub: ветку main и все теги версий.
-rem Теги отправляются по одному: если отправить больше трёх сразу, GitHub не
-rem запустит сборку релизов. Перед отправкой показывает коммиты, которые есть
+rem Отправляются только новые теги и по одному: если отправить больше трёх сразу,
+rem GitHub не запустит сборку релизов; опубликованные теги защищены и не меняются. Перед отправкой показывает коммиты, которые есть
 rem на GitHub, но которых нет здесь (их отправка заменит), и спрашивает.
 chcp 65001 >nul
 setlocal
@@ -72,12 +72,24 @@ git push --force-with-lease=main -u origin main
 if errorlevel 1 goto fail
 
 echo.
-echo == Отправляю версии ^(теги^) по одной
+echo == Отправляю новые версии ^(теги^) по одной
+rem Уже опубликованные теги не трогаем: на GitHub они защищены правилом репозитория
+rem (их нельзя перезаписать), а по ним собраны релизы. Отправляем только новые.
+set TAGS=%TEMP%\awgc-remote-tags.txt
+git ls-remote --tags origin > "%TAGS%"
+if errorlevel 1 goto fail
+set NEWTAGS=
 for /f "delims=" %%t in ('git tag -l "v*" --sort=v:refname') do (
-  echo %%t
-  git push --force origin "refs/tags/%%t"
-  if errorlevel 1 goto fail
+  findstr /l /e /c:"refs/tags/%%t" "%TAGS%" >nul
+  if errorlevel 1 (
+    echo %%t
+    git push origin "refs/tags/%%t"
+    if errorlevel 1 goto fail
+    set NEWTAGS=1
+  )
 )
+del "%TAGS%" >nul 2>&1
+if not defined NEWTAGS echo Новых версий нет - все теги уже на GitHub.
 
 echo.
 echo Готово. Сборка релизов идёт на GitHub: вкладка Actions ^(5-10 минут^),
