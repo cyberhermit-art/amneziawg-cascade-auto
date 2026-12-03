@@ -6,8 +6,12 @@ package main
 import (
 	"crypto/ed25519"
 	"crypto/rand"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -213,5 +217,53 @@ func TestIndexNeedsLaunchKey(t *testing.T) {
 	api(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(200) })(rw, req)
 	if rw.Code != http.StatusForbidden {
 		t.Fatalf("API без cookie: %d", rw.Code)
+	}
+}
+
+// S4 = 16 — признак WireGuard, только если нет ContentPaddingAddition (профиль 3.1 его маскирует).
+func TestS4Warn(t *testing.T) {
+	for _, c := range []struct {
+		s4, cpa string
+		warn    bool
+	}{{"16", "0", true}, {"16", "1", false}, {"17", "0", false}, {"", "", false}} {
+		if _, w := s4Of(map[string]string{"S4": c.s4, "CPA": c.cpa}); w != c.warn {
+			t.Errorf("S4=%s CPA=%s: %v", c.s4, c.cpa, w)
+		}
+	}
+}
+
+// Список российских сетей: комментарии допустимы (ipverse), сеть шире /8 — список отвергается.
+func TestRUZoneFetch(t *testing.T) {
+	if _, err := exec.LookPath("curl"); err != nil {
+		t.Skip("нет curl")
+	}
+	s := string(cascadeScript)
+	a := strings.Index(s, "fetch_ru_zone() {")
+	b := strings.Index(s[a:], "\n}\n")
+	fn := s[a : a+b+3]
+	d := t.TempDir()
+	var good strings.Builder
+	good.WriteString("# Country: Russia (RU)\n#\n")
+	for i := 0; i < 1200; i++ {
+		fmt.Fprintf(&good, "10.%d.%d.0/24\n", i/250, i%250)
+	}
+	write := func(n, c string) string {
+		p := filepath.Join(d, n)
+		_ = os.WriteFile(p, []byte(c), 0o644)
+		return "file://" + p
+	}
+	run := func(url string) error {
+		cmd := exec.Command("bash", "-c", fn+"\nfetch_ru_zone \"$1\"", "x", url)
+		cmd.Env = append(os.Environ(), "RU_ZONE="+filepath.Join(d, "z"))
+		return cmd.Run()
+	}
+	if err := run(write("good.txt", good.String())); err != nil {
+		t.Fatalf("список с комментариями отвергнут: %v", err)
+	}
+	if err := run(write("bad.txt", good.String()+"0.0.0.0/1\n")); err == nil {
+		t.Fatal("список с сетью 0.0.0.0/1 принят")
+	}
+	if err := run(write("oct.txt", good.String()+"300.1.1.0/24\n")); err == nil {
+		t.Fatal("список с октетом больше 255 принят")
 	}
 }

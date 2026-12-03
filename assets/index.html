@@ -1501,6 +1501,8 @@ async function loadSec(){
       return '<tr><td><b>'+esc(SRVN(t))+'</b> <span class="note">'+esc(hostOf(t)||"")+'</span></td>'+(x.error?'<td colspan="5"><span class="note">'+esc(x.error)+'</span></td>':
         '<td>'+(x.guard?OKs("есть"):BADs("нет"))+'</td><td>'+esc(x.apt||"—")+'</td><td class="r"><button class="btn '+(x.guard?'ghost ':'')+'small" data-sec="'+t+'">'+(x.guard?'Применить ещё раз':'Применить')+'</button></td>'+
         '<td>'+secScripts(x, r.latest||"", t)+'</td><td>'+secKmod(x, t)+'</td>')+'</tr>'; }).join("");
+    const s4=r.rows.filter(x=>!x.error&&x.s4warn).map(x=>SRVN(x.role.toLowerCase()));
+    if (s4.length) tb.insertAdjacentHTML("beforeend", '<tr><td colspan="6"><div class="err on" style="margin:0">Параметр маскировки <b>S4 = 16</b> на: '+esc(s4.join(", "))+'. С ним длина пакетов кратна 16, как у обычного WireGuard, — системе фильтрации проще опознать протокол. Новые установки (с ноября 2026) это значение не выбирают. Сменить его можно только с перевыпуском всех подключений этого сервера — если начнутся блокировки, переустановите сервер.</div></td></tr>');
   } catch(e){ tb.innerHTML='<tr><td colspan="6" class="empty">'+esc(e.message)+'</td></tr>'; }
 }
 $("secTable").onclick=e=>{ const b=e.target.closest("button"); if(!b) return; const d=b.dataset;

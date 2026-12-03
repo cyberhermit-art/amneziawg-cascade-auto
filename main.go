@@ -21,7 +21,7 @@ import (
 )
 
 // version задаётся при сборке: -ldflags "-X main.version=1.4.0"
-var version = "1.19.0"
+var version = "1.19.1"
 
 var (
 	token string

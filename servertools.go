@@ -139,7 +139,9 @@ func handlePortSet(m *mctx, r toolReq) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	readPort := `sed -n -E 's/^ListenPort[[:space:]]*=[[:space:]]*([0-9]+).*/\1/p' /etc/amnezia/amneziawg/awg0.conf | head -1`
+	// как читает AmneziaWG (и установщик с 6.3.2): последняя строка, регистр не важен,
+	// комментарий после значения отброшен
+	readPort := `awk -F= 'tolower($1) ~ /^[ \t]*listenport[ \t]*$/ {v=$2; sub(/#.*/, "", v); gsub(/[ \t\r]/, "", v); p=v} END {print p}' /etc/amnezia/amneziawg/awg0.conf`
 	out, _, _, err := c.lockedRun(readPort, nil, 30*time.Second)
 	if err != nil {
 		return nil, fmt.Errorf("сервер %s: %v", role, err)
@@ -206,14 +208,28 @@ echo "@@NOHS"`, peerConf, extra, r.Port, restart), nil, 2*time.Minute)
 // ---------- исправления безопасности ----------
 
 const secCheckCmd = `echo "@@IPG $(systemctl is-enabled amneziawg-ipopts-guard.service 2>/dev/null || echo no)"
-echo "@@APT $(dpkg-query -W -f='${Version}' apt 2>/dev/null)"`
+echo "@@APT $(dpkg-query -W -f='${Version}' apt 2>/dev/null)"
+C=/etc/amnezia/amneziawg/awg0.conf
+echo "@@S4 $(sed -n -E 's/^[[:space:]]*S4[[:space:]]*=[[:space:]]*([0-9]+).*/\1/p' $C 2>/dev/null | tail -1)"
+echo "@@CPA $(grep -ciE '^[[:space:]]*ContentPaddingAddition[[:space:]]*=' $C 2>/dev/null)"`
 
 type secRow struct {
 	Role  string `json:"role"`
 	Guard bool   `json:"guard"`
 	Apt   string `json:"apt"`
 	Error string `json:"error,omitempty"`
+	// S4 = 16 без ContentPaddingAddition: длина пакетов данных кратна 16, как у обычного
+	// WireGuard, — признак для DPI. Установщик с 6.3.1 это значение не выбирает.
+	S4     int  `json:"s4"`
+	S4Warn bool `json:"s4warn"`
 	awgState
+}
+
+// s4Of — значение S4 и признак «как у WireGuard» из вывода secCheckCmd.
+func s4Of(kv map[string]string) (int, bool) {
+	s4, _ := strconv.Atoi(kv["S4"])
+	cpa, _ := strconv.Atoi(kv["CPA"])
+	return s4, s4 == 16 && cpa == 0
 }
 
 func secServers(p *Profile) []string {
@@ -247,6 +263,7 @@ func handleSecGet(m *mctx, _ toolReq) (any, error) {
 				row.Guard = kv["IPG"] == "enabled"
 				row.Apt = kv["APT"]
 				row.awgState = parseAWGState(kv)
+				row.S4, row.S4Warn = s4Of(kv)
 			}
 			rows[i] = row
 		}(i, role)
@@ -273,7 +290,8 @@ func handleSecFix(m *mctx, r toolReq) (any, error) {
 echo "== Защита от CVE-2026-98432 (TCP с IP-опциями)"
 bash `+installerPath+` --yes --ipopts-guard 2>&1 | tail -6
 echo "== Обновление apt без повторных загрузок (CVE-2026-109518)"
-apt-get -q -o Acquire::Retries=0 -o DPkg::Lock::Timeout=600 update >/dev/null 2>&1 && apt-get -q -y -o Acquire::Retries=0 -o DPkg::Lock::Timeout=600 install --only-upgrade apt 2>&1 | tail -3
+O="-o Acquire::Retries=0 -o DPkg::Lock::Timeout=600 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold"
+apt-get -q $O update >/dev/null 2>&1 && apt-get -q -y $O install --only-upgrade apt 2>&1 | tail -3
 `+secCheckCmd, nil, 10*time.Minute)
 	if err != nil {
 		return nil, fmt.Errorf("сервер %s: %v", role, err)
