@@ -73,14 +73,15 @@ if errorlevel 1 goto fail
 
 echo.
 echo == Отправляю новые версии ^(теги^) по одной
-rem Уже опубликованные теги не трогаем: на GitHub они защищены правилом репозитория
+rem Уже опубликованные теги не трогаем: на GitHub включены неизменяемые релизы
 rem (их нельзя перезаписать), а по ним собраны релизы. Отправляем только новые.
-set TAGS=%TEMP%\awgc-remote-tags.txt
-git ls-remote --tags origin > "%TAGS%"
+rem Теги GitHub забираем к себе в отдельное место (refs/remote-tags), чтобы сверять
+rem без findstr: его проверка конца строки не срабатывает на выводе git.
+git fetch -q origin "+refs/tags/*:refs/remote-tags/*"
 if errorlevel 1 goto fail
 set NEWTAGS=
 for /f "delims=" %%t in ('git tag -l "v*" --sort=v:refname') do (
-  findstr /l /e /c:"refs/tags/%%t" "%TAGS%" >nul
+  git show-ref --verify --quiet "refs/remote-tags/%%t"
   if errorlevel 1 (
     echo %%t
     git push origin "refs/tags/%%t"
@@ -88,7 +89,6 @@ for /f "delims=" %%t in ('git tag -l "v*" --sort=v:refname') do (
     set NEWTAGS=1
   )
 )
-del "%TAGS%" >nul 2>&1
 if not defined NEWTAGS echo Новых версий нет - все теги уже на GitHub.
 
 echo.
