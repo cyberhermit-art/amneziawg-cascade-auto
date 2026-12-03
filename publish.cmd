@@ -3,7 +3,8 @@ rem Copyright (c) 2026 AACH
 rem SPDX-License-Identifier: MIT
 rem publish.cmd - отправляет программу на GitHub: ветку main и все теги версий.
 rem Теги отправляются по одному: если отправить больше трёх сразу, GitHub не
-rem запустит сборку релизов.
+rem запустит сборку релизов. Перед отправкой показывает коммиты, которые есть
+rem на GitHub, но которых нет здесь (их отправка заменит), и спрашивает.
 chcp 65001 >nul
 setlocal
 cd /d "%~dp0"
@@ -43,8 +44,31 @@ choice /c YN /m "Продолжить"
 if errorlevel 2 exit /b 0
 
 echo.
+echo == Сверяю с GitHub
+git fetch -q origin main 2>nul
+git rev-parse -q --verify refs/remotes/origin/main >nul 2>&1
+if errorlevel 1 goto push_main
+rem Коммиты, которые есть на GitHub, но которых нет в этой папке: их добавил кто-то
+rem другой (например, другой помощник) или это старые версии переписанных коммитов.
+rem После отправки их на GitHub не останется - показываем и спрашиваем.
+set EXTRA=
+for /f %%c in ('git rev-list HEAD..refs/remotes/origin/main') do set EXTRA=1
+if not defined EXTRA goto push_main
+echo.
+echo На GitHub есть коммиты, которых нет в этой папке. После отправки их там не будет:
+git --no-pager log --oneline HEAD..refs/remotes/origin/main
+echo.
+echo Если это чужие правки, которые нужно сохранить, ответьте N и сначала перенесите их сюда.
+echo Если это прежние версии переписанных здесь коммитов, ответьте Y.
+choice /c YN /m "Заменить"
+if errorlevel 2 exit /b 0
+:push_main
+
+echo.
 echo == Отправляю программу ^(ветка main^)
-git push --force -u origin main
+rem --force-with-lease: заменяет ветку, только если на GitHub она такая же, какой мы её
+rem только что видели; если за эти секунды туда что-то добавили - отправка остановится.
+git push --force-with-lease=main -u origin main
 if errorlevel 1 goto fail
 
 echo.
