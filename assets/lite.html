@@ -413,9 +413,13 @@ ru: {
   addT:"Новый пользователь", addName:"Имя (латиницей, без пробелов)", addExp:"Срок действия", e0:"Бессрочно", e1:"1 день", e7:"7 дней", e30:"30 дней", e90:"90 дней", e365:"1 год",
   addNote:"После создания откроется QR-код — его можно сразу отсканировать на устройстве.", create:"Создать", cancel:"Отмена", close:"Закрыть",
   nameBad:"Имя: только латинские буквы, цифры, _ и - (до 32 символов)", nameDup:"Пользователь с таким именем уже есть", created:"Пользователь создан. Передайте ему QR-код или файл.",
+  longName:"Имя длиннее 15 символов: приложение AmneziaWG на Android не импортирует такой файл (QR-код работает). Лучше короче.",
+  expT:"Срок действия", expNow:"Сейчас:", expNote:"Ключ не меняется — пользователю ничего делать не нужно. «+N» прибавляет к текущему сроку (истёкший — от сегодняшнего дня).",
+  expForever:"бессрочно", expGone:"истёк", expUntil:"до {0} (осталось {1})", expLeftH:"{0} ч", expLeftD:"{0} дн", ex7:"+7 дней", ex30:"+30 дней", ex90:"+90 дней", ex365:"+1 год", exClear:"Бессрочно",
+  expDone:"Срок продлён: {0}", expCleared:"Пользователь {0} теперь бессрочный",
   editT:"Пользователь {0}", newName:"Новое имя", renNote:"Ключ при переименовании не меняется — на устройстве ничего переделывать не нужно.", saveName:"Сохранить имя", renamed:"Переименовано: {0} → {1}",
   reT:"Перевыпустить ключ", reNote:"Будет создан новый ключ и QR-код, старый сразу перестанет работать. Используйте, если ключ мог попасть к посторонним.", reB:"Перевыпустить ключ",
-  reQ:"Перевыпустить ключ «{0}»?", reQText:"Старый ключ перестанет работать сразу. Пользователю нужно будет заново отсканировать QR-код.", reDone:"Новый ключ готов. Старый больше не работает.",
+  reQ:"Перевыпустить ключ «{0}»?", reQText:"Старый ключ перестанет работать сразу. Пользователю нужно будет заново отсканировать QR-код. Срок действия сохранится.", reDone:"Новый ключ готов. Старый больше не работает.",
   delQ:"Удалить пользователя «{0}»?", delText:"Его ключ перестанет работать сразу. Отменить это нельзя — только создать пользователя заново с новым ключом.", deleted:"Пользователь {0} удалён",
   working:"Выполняю…", loading:"Загружаю…",
   bOk:"Всё в порядке", bOkText:"VPN работает, туннели между серверами на связи, российские сайты идут напрямую.", bWarn:"Есть проблемы", bErr:"Нет связи с сервером RU",
@@ -546,9 +550,13 @@ en: {
   addT:"New user", addName:"Name (Latin letters, no spaces)", addExp:"Valid for", e0:"No limit", e1:"1 day", e7:"7 days", e30:"30 days", e90:"90 days", e365:"1 year",
   addNote:"The QR code opens right after creation — scan it on the device straight away.", create:"Create", cancel:"Cancel", close:"Close",
   nameBad:"Name: Latin letters, digits, _ and - only (up to 32 characters)", nameDup:"A user with this name already exists", created:"User created. Give them the QR code or the file.",
+  longName:"The name is longer than 15 characters: the AmneziaWG app on Android won't import such a file (the QR code works). Shorter is better.",
+  expT:"Expiry", expNow:"Now:", expNote:"The key does not change — nothing to do for the user. “+N” adds to the current term (an expired user — from today).",
+  expForever:"no expiry", expGone:"expired", expUntil:"until {0} ({1} left)", expLeftH:"{0} h", expLeftD:"{0} d", ex7:"+7 days", ex30:"+30 days", ex90:"+90 days", ex365:"+1 year", exClear:"No expiry",
+  expDone:"Expiry extended: {0}", expCleared:"User {0} no longer expires",
   editT:"User {0}", newName:"New name", renNote:"Renaming does not change the key — nothing to redo on the device.", saveName:"Save name", renamed:"Renamed: {0} → {1}",
   reT:"Re-issue key", reNote:"A new key and QR code are created, and the old key stops working at once. Use it if the key may have leaked.", reB:"Re-issue key",
-  reQ:"Re-issue the key for “{0}”?", reQText:"The old key stops working immediately. The user will need to scan the new QR code.", reDone:"The new key is ready. The old one no longer works.",
+  reQ:"Re-issue the key for “{0}”?", reQText:"The old key stops working immediately. The user will need to scan the new QR code. The expiry is kept.", reDone:"The new key is ready. The old one no longer works.",
   delQ:"Delete user “{0}”?", delText:"Their key stops working immediately. This cannot be undone — only a new user with a new key can be created.", deleted:"User {0} deleted",
   working:"Working…", loading:"Loading…",
   bOk:"All good", bOkText:"VPN is running, tunnels between servers are up, Russian sites go direct.", bWarn:"Problems found", bErr:"No connection to the RU server",
@@ -623,6 +631,8 @@ en: {
 // Сообщения от программы (ошибки, замечания проверки адресов) приходят на русском.
 // В английском интерфейсе переводим известные фразы; редкие остаются как есть.
 const TR_EN = [
+  [/на сервере старые скрипты AmneziaWG: продление без новых ключей появилось в установщике 6\.4\.0\. Обновите их во вкладке «Сервер» → «Исправления безопасности» → «Скрипты AmneziaWG» и повторите/g, "the server has old AmneziaWG scripts: extending without new keys appeared in installer 6.4.0. Update them with “Update AmneziaWG” on the server card and try again"],
+  [/срок не изменился: /g, "expiry not changed: "],
   [/^ОШИБКА: /, "ERROR: "],
   [/сервер RU \(([^)]*)\): /g, "RU server ($1): "],
   [/транзит \(сервер EU\): /g, "transit (EU server): "],
@@ -1136,10 +1146,10 @@ async function showKey(n){
   try { keyModal(await call("/api/m/client", {id:cur.id, name:n})); } catch(e){ modal('<h2>'+esc(n)+'</h2><div class="err on">'+esc(e.message)+'</div>'); }
 }
 $("uAdd").onclick = () => {
-  modal('<h2>'+esc(T("addT"))+'</h2><div><label class="l" for="aName">'+esc(T("addName"))+'</label><input type="text" id="aName" placeholder="phone_2" maxlength="32" spellcheck="false"></div>'+
+  modal('<h2>'+esc(T("addT"))+'</h2><div><label class="l" for="aName">'+esc(T("addName"))+'</label><input type="text" id="aName" placeholder="phone_2" maxlength="32" spellcheck="false"></div><p class="muted small" id="aLong" style="margin:0;color:var(--warn-ink,#b7791f)"></p>'+
     '<div><label class="l" for="aExp">'+esc(T("addExp"))+'</label><select id="aExp"><option value="">'+esc(T("e0"))+'</option><option value="1d">'+esc(T("e1"))+'</option><option value="7d">'+esc(T("e7"))+'</option><option value="30d">'+esc(T("e30"))+'</option><option value="90d">'+esc(T("e90"))+'</option><option value="365d">'+esc(T("e365"))+'</option></select></div>'+
     '<p class="muted small" style="margin:0">'+esc(T("addNote"))+'</p><div class="err" id="aErr"></div><div class="row"><button class="btn" id="aOk">'+esc(T("create"))+'</button><button class="btn ghost" id="aNo">'+esc(T("cancel"))+'</button></div>');
-  $("aNo").onclick = closeModal;
+  $("aNo").onclick = closeModal; longNameHint($("aName"), $("aLong"));
   const go2 = async () => { const n = $("aName").value.trim(), er = $("aErr");
     if (!nameOk(n)){ er.textContent = T("nameBad"); er.classList.add("on"); return; }
     if (clients.some(c => c.name === n)){ er.textContent = T("nameDup"); er.classList.add("on"); return; }
@@ -1148,13 +1158,27 @@ $("uAdd").onclick = () => {
     catch(e){ er.textContent = e.message; er.classList.add("on"); b.disabled = false; b.textContent = T("create"); } };
   $("aOk").onclick = go2; $("aName").onkeydown = e => { if (e.key === "Enter") go2(); };
 };
+// Android-приложение AmneziaWG не импортирует файл, если имя длиннее 15 символов (установщик 6.5.0).
+function longNameHint(inp, el){ const f = () => { el.textContent = inp.value.trim().length > 15 ? T("longName") : ""; }; inp.addEventListener("input", f); f(); }
+function expText(c){ if (!c || !c.expiresAt) return T("expForever"); const left = c.expiresAt - clientsNow; if (left <= 0) return T("expGone");
+  const d = new Date(c.expiresAt*1000); return T("expUntil", d.toLocaleDateString(lang === "en" ? "en-GB" : "ru-RU")+" "+d.toLocaleTimeString(lang === "en" ? "en-GB" : "ru-RU", {hour:"2-digit", minute:"2-digit"}), left < 86400 ? T("expLeftH", Math.ceil(left/3600)) : T("expLeftD", Math.ceil(left/86400))); }
 function editUser(n){
+  const cl = clients.find(c => c.name === n);
   modal('<h2>'+esc(T("editT", n))+'</h2><div><label class="l" for="eName">'+esc(T("newName"))+'</label><input type="text" id="eName" value="'+esc(n)+'" maxlength="32" spellcheck="false"></div>'+
-    '<p class="muted small" style="margin:0">'+esc(T("renNote"))+'</p><div class="err" id="eErr"></div>'+
+    '<p class="muted small" id="eLong" style="margin:0;color:var(--warn-ink,#b7791f)"></p><p class="muted small" style="margin:0">'+esc(T("renNote"))+'</p><div class="err" id="eErr"></div>'+
     '<div class="row"><button class="btn" id="eSave">'+esc(T("saveName"))+'</button><button class="btn ghost" id="eNo">'+esc(T("close"))+'</button></div>'+
+    '<hr style="border:0;border-top:1px solid var(--line);width:100%"><h2 style="font-size:15px">'+esc(T("expT"))+'</h2><p style="margin:0">'+esc(T("expNow"))+' <b id="eExpNow">'+esc(expText(cl))+'</b></p>'+
+    '<p class="muted small" style="margin:0">'+esc(T("expNote"))+'</p>'+
+    '<div class="row" style="flex-wrap:wrap"><button class="btn ghost" data-ext="7d">'+esc(T("ex7"))+'</button><button class="btn ghost" data-ext="30d">'+esc(T("ex30"))+'</button><button class="btn ghost" data-ext="90d">'+esc(T("ex90"))+'</button><button class="btn ghost" data-ext="365d">'+esc(T("ex365"))+'</button><button class="btn ghost" data-ext="">'+esc(T("exClear"))+'</button></div><div class="err" id="eExpErr"></div>'+
     '<hr style="border:0;border-top:1px solid var(--line);width:100%"><h2 style="font-size:15px">'+esc(T("reT"))+'</h2><p class="muted small" style="margin:0">'+esc(T("reNote"))+'</p>'+
     '<div class="row"><button class="btn danger" id="eRe">'+esc(T("reB"))+'</button></div>');
-  $("eNo").onclick = closeModal;
+  $("eNo").onclick = closeModal; longNameHint($("eName"), $("eLong"));
+  $("mdlBody").querySelectorAll("button[data-ext]").forEach(b => b.onclick = async () => { const v = b.dataset.ext, er = $("eExpErr"), t = b.textContent; er.classList.remove("on");
+    b.disabled = true; b.innerHTML = spin("");
+    try { await call("/api/m/expiry", {id:cur.id, name:n, action: v ? "extend" : "clear", expires: v}); await loadClients();
+      $("eExpNow").textContent = expText(clients.find(c => c.name === n)); toast(v ? T("expDone", n) : T("expCleared", n)); }
+    catch(e){ er.textContent = e.message; er.classList.add("on"); }
+    finally { b.disabled = false; b.textContent = t; } });
   $("eSave").onclick = async () => { const nn = $("eName").value.trim(), er = $("eErr"); if (nn === n){ closeModal(); return; }
     if (!nameOk(nn)){ er.textContent = T("nameBad"); er.classList.add("on"); return; }
     const b = $("eSave"); b.disabled = true; b.innerHTML = spin(T("working"));

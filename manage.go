@@ -125,6 +125,7 @@ type mreq struct {
 	Name    string `json:"name"`
 	NewName string `json:"newName"`
 	Expires string `json:"expires"`
+	Action  string `json:"action"` // expiry: set | extend | clear
 	Days    int    `json:"days"`
 	Backup  string `json:"backup"`
 	Target  string `json:"target"`
@@ -722,7 +723,9 @@ true`, n), nil, time.Minute)
 	return cf, nil
 }
 
-var expiresRe = regexp.MustCompile(`^[0-9]{1,4}[hdw]$`)
+// Срок: число без ведущего нуля и единица h, d или w. Установщик с 6.4.0 срок
+// с ведущим нулём (07d) отвергает: раньше bash читал его как восьмеричное.
+var expiresRe = regexp.MustCompile(`^[1-9][0-9]{0,3}[hdw]$`)
 
 func mAdd(m *mctx) (any, error) {
 	n := m.req.Name
@@ -777,6 +780,13 @@ func mRename(m *mctx) (any, error) {
 	}
 	script := fmt.Sprintf(`set -e
 O=%[1]s; N=%[2]s; A=/root/awg; C=/etc/amnezia/amneziawg/awg0.conf
+stats_rename() { [ -f "$A/awgc-stats/daily.tsv" ] && awk -F'\t' -v OFS='\t' -v o="$O" -v n="$N" '$2==o{$2=n}1' "$A/awgc-stats/daily.tsv" > "$A/awgc-stats/daily.tmp" && mv -f "$A/awgc-stats/daily.tmp" "$A/awgc-stats/daily.tsv"; true; }
+# Установщик 6.5.0+ переименовывает сам: под блокировкой конфига, с файлами,
+# ключами, сроком и откатом при сбое. Наш способ — для серверов со старыми скриптами.
+if grep -qE '^[[:space:]]+rename\)' %[3]s 2>/dev/null; then
+  bash %[3]s --yes --no-color rename "$O" "$N" || exit 4
+  stats_rename; exit 0
+fi
 exec 8>"$A/.awgc-rename.lock"; flock -w 60 8
 grep -qxF "#_Name = $O" "$C" || { echo "Клиент $O не найден" >&2; exit 4; }
 grep -qxF "#_Name = $N" "$C" && { echo "Имя $N уже занято" >&2; exit 4; }
@@ -787,7 +797,7 @@ for e in private public; do [ -f "$A/keys/$O.$e" ] && mv -f "$A/keys/$O.$e" "$A/
 [ -f "$A/expiry/$O" ] && mv -f "$A/expiry/$O" "$A/expiry/$N"
 [ -f "$A/$O.conf" ] && mv -f "$A/$O.conf" "$A/$N.conf"
 rm -f "$A/$O.png" "$A/$O.vpnuri" "$A/$O.vpnuri.png"
-[ -f "$A/awgc-stats/daily.tsv" ] && awk -F'\t' -v OFS='\t' -v o="$O" -v n="$N" '$2==o{$2=n}1' "$A/awgc-stats/daily.tsv" > "$A/awgc-stats/daily.tmp" && mv -f "$A/awgc-stats/daily.tmp" "$A/awgc-stats/daily.tsv"
+stats_rename
 if ! bash %[3]s --no-color regen "$N"; then
   echo "Перегенерация не удалась — возвращаю прежнее имя" >&2
   cp -p "$C.awgc-rename.bak" "$C"
@@ -814,9 +824,13 @@ func mReissue(m *mctx) (any, error) {
 	if err := checkName(n); err != nil {
 		return nil, err
 	}
-	out, se, code, err := m.ruCmd(fmt.Sprintf(`bash %[1]s --yes --no-color remove %[2]s || exit 6
+	// Срок пользователя сохраняется: остаток (с округлением вверх до часа)
+	// передаётся новому ключу. Без этого временный пользователь стал бы бессрочным.
+	out, se, code, err := m.ruCmd(fmt.Sprintf(`EXP=; T=$(cat /root/awg/expiry/%[2]s 2>/dev/null | head -1); NOW=$(date +%%s)
+if [ -n "$T" ] && [ "$T" -eq "$T" ] 2>/dev/null; then L=$(( (T - NOW + 3599) / 3600 )); [ "$L" -lt 1 ] && L=1; EXP="--expires=${L}h"; fi
+bash %[1]s --yes --no-color remove %[2]s || exit 6
 %[3]s
-bash %[1]s --yes --no-color ${AIP:+"$AIP"} add %[2]s || exit 7`, manageSh, n, allowedPre), nil, 4*time.Minute)
+bash %[1]s --yes --no-color $EXP ${AIP:+"$AIP"} add %[2]s || exit 7`, manageSh, n, allowedPre), nil, 4*time.Minute)
 	if err != nil {
 		return nil, err
 	}
@@ -830,6 +844,40 @@ bash %[1]s --yes --no-color ${AIP:+"$AIP"} add %[2]s || exit 7`, manageSh, n, al
 		return nil, fmt.Errorf("ошибка: %s", tail(se+out, 4))
 	}
 	return m.fetchClient(n)
+}
+
+// mExpiry меняет срок пользователя без новых ключей (manage expiry, установщик 6.4.0+):
+// set — срок от текущего момента, extend — добавить к текущему, clear — бессрочно.
+func mExpiry(m *mctx) (any, error) {
+	n := m.req.Name
+	if err := checkName(n); err != nil {
+		return nil, err
+	}
+	cmd := ""
+	switch m.req.Action {
+	case "set", "extend":
+		if !expiresRe.MatchString(m.req.Expires) {
+			return nil, errors.New("неверный срок (пример: 30d, 2w, 12h)")
+		}
+		cmd = m.req.Action + " " + m.req.Expires
+	case "clear":
+		cmd = "clear"
+	default:
+		return nil, errors.New("неизвестное действие со сроком")
+	}
+	out, se, code, err := m.ruCmd(fmt.Sprintf(`grep -qE '^[[:space:]]+expiry\)' %[1]s 2>/dev/null || exit 9
+bash %[1]s --yes --no-color expiry %[2]s %[3]s 2>&1`, manageSh, n, cmd), nil, 2*time.Minute)
+	if err != nil {
+		return nil, err
+	}
+	switch code {
+	case 0:
+	case 9:
+		return nil, errors.New("на сервере старые скрипты AmneziaWG: продление без новых ключей появилось в установщике 6.4.0. Обновите их во вкладке «Сервер» → «Исправления безопасности» → «Скрипты AmneziaWG» и повторите")
+	default:
+		return nil, fmt.Errorf("срок не изменился: %s", tail(se+out, 3))
+	}
+	return map[string]any{"ok": true}, nil
 }
 
 // ---------- статистика ----------
@@ -1096,6 +1144,7 @@ func registerManage(mux *http.ServeMux) {
 	mux.HandleFunc("/api/m/remove", mapi(mRemove))
 	mux.HandleFunc("/api/m/rename", mapi(mRename))
 	mux.HandleFunc("/api/m/reissue", mapi(mReissue))
+	mux.HandleFunc("/api/m/expiry", mapi(mExpiry))
 	mux.HandleFunc("/api/m/stats", mapi(mStats))
 	mux.HandleFunc("/api/m/restart-vpn", mapi(mRestartVPN))
 	mux.HandleFunc("/api/m/reboot", mapi(mReboot))

@@ -31,6 +31,7 @@ var actionNames = map[string]string{
 	"/api/m/remove":         "Удаление пользователя",
 	"/api/m/rename":         "Переименование пользователя",
 	"/api/m/reissue":        "Перевыпуск ключа",
+	"/api/m/expiry":         "Изменение срока пользователя",
 	"/api/m/restart-vpn":    "Перезапуск VPN",
 	"/api/m/reboot":         "Перезагрузка сервера RU",
 	"/api/m/server-reboot":  "Перезагрузка сервера",
@@ -122,6 +123,9 @@ func (a *actReq) describe(path string) string {
 	case "/api/m/add":
 		add("", a.Name)
 		add("срок", a.Expires)
+	case "/api/m/expiry":
+		add("", a.Name)
+		add(a.Action, a.Expires)
 	case "/api/m/task-start":
 		t := taskNames[a.Task]
 		if t == "" {

@@ -30,6 +30,7 @@ NAME_RE = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
 RESERVED = {"ru_host", "mid_host"}
 
 EXPIRY_BUTTONS = [("Бессрочно", ""), ("7 дней", "7d"), ("30 дней", "30d"), ("90 дней", "90d"), ("1 год", "365d")]
+EXTEND_BUTTONS = [("+7 дней", "7d"), ("+30 дней", "30d"), ("+90 дней", "90d"), ("+1 год", "365d"), ("Бессрочно", "-")]
 
 HELP = (
     "Команды:\n"
@@ -37,6 +38,7 @@ HELP = (
     "/add — добавить пользователя (можно сразу: /add имя 30d)\n"
     "/get имя — QR-код и файл подключения\n"
     "/del имя — удалить пользователя\n"
+    "/extend имя — продлить срок (можно сразу: /extend имя 30d) без смены ключа\n"
     "/status — состояние каскада\n"
     "/proxy — ссылка на MTProto-прокси для Telegram (если включён)\n\n"
     "Срок: 12h, 30d, 2w или просто число дней. Без срока — бессрочно."
@@ -170,17 +172,24 @@ def ago(sec):
 
 
 def parse_expiry(s):
+    # Число пишем без ведущего нуля: установщик с 6.4.0 срок вида 07d отвергает.
     s = (s or "").strip().lower()
     if s in ("", "0", "-", "бессрочно", "never"):
         return ""
-    if re.fullmatch(r"\d{1,4}", s):
-        return s + "d"
-    if re.fullmatch(r"\d{1,4}[hdw]", s):
-        return s
+    m = re.fullmatch(r"(\d{1,4})([hdw]?)", s)
+    if m and int(m.group(1)) > 0:
+        return "%d%s" % (int(m.group(1)), m.group(2) or "d")
     m = re.fullmatch(r"(\d{1,2})y", s)
-    if m:
+    if m and int(m.group(1)) > 0:
         return "%dd" % (int(m.group(1)) * 365)
     return None
+
+
+def long_name_note(name):
+    if len(name) > 15:
+        return ("\n⚠️ Имя длиннее 15 символов: приложение AmneziaWG на Android не импортирует файл "
+                "с таким именем — используйте QR-код.")
+    return ""
 
 
 def human_expiry(e):
@@ -259,7 +268,7 @@ class Bot:
             log("add %s: ошибка %s" % (name, tail))
             return self.tg.send(chat, "Не удалось создать пользователя %s:\n<code>%s</code>" % (esc(name), esc(tail[-800:])))
         log("add %s (срок: %s)" % (name, expiry or "бессрочно"))
-        self.send_client(chat, name, "✅ Пользователь создан" + (" на %s." % human_expiry(expiry) if expiry else " (бессрочно)."))
+        self.send_client(chat, name, "✅ Пользователь создан" + (" на %s." % human_expiry(expiry) if expiry else " (бессрочно).") + long_name_note(name))
 
     def ask_delete(self, chat, name):
         if not exists(name) or name in RESERVED:
@@ -336,6 +345,12 @@ class Bot:
                 if not args:
                     return self.tg.send(chat, "Укажите имя: /del имя")
                 return self.ask_delete(chat, args[0])
+            if cmd == "/extend":
+                if not args:
+                    return self.tg.send(chat, "Укажите имя: /extend имя (или /extend имя 30d)")
+                if len(args) > 1:
+                    return self.do_extend(chat, args[0], args[1])
+                return self.ask_extend(chat, args[0])
             if cmd == "/add":
                 if not args:
                     self.wait[chat] = "name"
@@ -367,6 +382,41 @@ class Bot:
               [{"text": t, "callback_data": "add:%s:%s" % (name, e)} for t, e in EXPIRY_BUTTONS[3:]]]
         self.tg.send(chat, "Срок действия для <b>%s</b>?" % esc(name), kb)
 
+    def ask_extend(self, chat, name):
+        if not exists(name) or name in RESERVED:
+            return self.tg.send(chat, "Пользователя %s нет. Список: /users" % esc(name))
+        kb = [[{"text": t, "callback_data": "ext:%s:%s" % (name, e)} for t, e in EXTEND_BUTTONS[:3]],
+              [{"text": t, "callback_data": "ext:%s:%s" % (name, e)} for t, e in EXTEND_BUTTONS[3:]]]
+        self.tg.send(chat, "Продлить срок <b>%s</b>? Ключ не меняется — пользователю ничего делать не нужно." % esc(name), kb)
+
+    def do_extend(self, chat, name, expiry):
+        # «-» — сделать бессрочным; срок из кнопки проверяется заново (данные кнопки можно подделать)
+        clear = expiry in ("-", "бессрочно", "never")
+        exp = "" if clear else parse_expiry(expiry)
+        if not clear and not exp:
+            return self.tg.send(chat, "Не понял срок. Примеры: 30d, 2w, 12h или число дней.")
+        if not NAME_RE.match(name) or name in RESERVED or not exists(name):
+            return self.tg.send(chat, "Пользователя %s нет. Список: /users" % esc(name))
+        rc, out, _ = sh("grep -qE '^[[:space:]]+expiry\\)' %s" % MANAGE, 30)
+        if rc != 0:
+            return self.tg.send(chat, "На сервере старые скрипты AmneziaWG: продление без новых ключей появилось в установщике 6.4.0. "
+                                      "Обновите их в программе («Исправления безопасности» → «Скрипты AmneziaWG»).")
+        args = "clear" if clear else "extend " + shlex.quote(exp)
+        rc, out, err = sh("bash %s --yes --no-color expiry %s %s" % (MANAGE, shlex.quote(name), args), 120)
+        if rc != 0:
+            tail = "\n".join((out + err).strip().splitlines()[-3:])
+            return self.tg.send(chat, "Срок %s не изменился:\n<code>%s</code>" % (esc(name), esc(tail[-600:])))
+        log("extend %s %s" % (name, "clear" if clear else exp))
+        if clear:
+            return self.tg.send(chat, "♾ Пользователь %s теперь бессрочный." % esc(name))
+        left = ""
+        try:
+            e = open(os.path.join(A, "expiry", name), encoding="utf-8").read().strip()
+            left = " Действует до %s." % time.strftime("%d.%m.%Y %H:%M", time.localtime(int(e)))
+        except (OSError, ValueError):
+            pass
+        self.tg.send(chat, "⏳ Срок %s продлён на %s.%s" % (esc(name), human_expiry(exp), left))
+
     def on_callback(self, q):
         chat = str(q["message"]["chat"]["id"])
         data = q.get("data") or ""
@@ -385,6 +435,9 @@ class Bot:
             return self.do_add(chat, n, e)
         if data.startswith("del:"):
             return self.do_delete(chat, data[4:])
+        if data.startswith("ext:"):
+            _, n, e = (data.split(":", 2) + [""])[:3]
+            return self.do_extend(chat, n, e or "-")
         if data == "cancel":
             return self.tg.send(chat, "Отменено.")
 
@@ -421,6 +474,7 @@ def main():
             {"command": "add", "description": "Добавить пользователя"},
             {"command": "get", "description": "QR-код и файл подключения"},
             {"command": "del", "description": "Удалить пользователя"},
+            {"command": "extend", "description": "Продлить срок пользователя"},
             {"command": "status", "description": "Состояние каскада"},
             {"command": "proxy", "description": "Ссылка на MTProto-прокси"},
             {"command": "help", "description": "Помощь"}]})

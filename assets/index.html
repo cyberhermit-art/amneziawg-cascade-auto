@@ -546,7 +546,7 @@ u.ru{background:var(--ru)} u.eu{background:var(--eu)} u.ex{background:var(--ex)}
           <label class="bpreset"><input type="checkbox" id="agLimits" checked><div><b>Лимиты трафика</b><span style="font-family:inherit">При 80% и 100% месячного лимита (лимиты — в карточке справа).</span></div></label>
           <label class="bpreset"><input type="checkbox" id="agRep" checked><div><b>Репутация адресов</b><span style="font-family:inherit">Раз в сутки: не помечен ли адрес выхода или RU как VPN/прокси, не сменилась ли страна (по базе ip-api.com).</span></div></label>
           <h3 style="font-size:13.5px;margin:14px 0 4px">Управление через бота</h3>
-          <label class="bpreset"><input type="checkbox" id="agBot"><div><b>Пользователи через Telegram</b><span style="font-family:inherit">Бот отвечает в вашем чате на команды: /users — список и состояние, /add — добавить пользователя (спросит имя и срок), нажатие на имя или /get — QR-код, файл .conf и ссылка vpn://, /del — удалить (с подтверждением), /status — состояние каскада. Работает на сервере RU постоянно. Отвечает только в указанном чате — но любой, у кого есть доступ к этому чату, сможет управлять пользователями.</span></div></label>
+          <label class="bpreset"><input type="checkbox" id="agBot"><div><b>Пользователи через Telegram</b><span style="font-family:inherit">Бот отвечает в вашем чате на команды: /users — список и состояние, /add — добавить пользователя (спросит имя и срок), нажатие на имя или /get — QR-код, файл .conf и ссылка vpn://, /del — удалить (с подтверждением), /extend — продлить срок без смены ключа, /status — состояние каскада. Работает на сервере RU постоянно. Отвечает только в указанном чате — но любой, у кого есть доступ к этому чату, сможет управлять пользователями.</span></div></label>
           <h3 style="font-size:13.5px;margin:14px 0 4px">Резервные копии в Telegram</h3>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
             <select id="agBackup" style="padding:7px 8px;border:1px solid var(--line);border-radius:7px;background:var(--field);color:var(--ink)"><option value="off">Не отправлять</option><option value="daily">Каждый день</option><option value="weekly">Раз в неделю (пн)</option></select>
@@ -1269,9 +1269,10 @@ async function showKey(n){
 const nameOk = n => /^[A-Za-z0-9_-]{1,32}$/.test(n);
 $("uAdd").onclick = () => {
   modal('<h2>Новый пользователь</h2><label>Имя (латиницей, без пробелов)</label><input type="text" id="aName" placeholder="например: phone_2" maxlength="32">'+
+    '<p class="note" id="aLong" style="color:var(--warn)"></p>'+
     '<label>Срок действия</label><select id="aExp" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:7px;background:var(--field);color:var(--ink)"><option value="">Бессрочно</option><option value="1d">1 день</option><option value="7d">7 дней</option><option value="30d">30 дней</option><option value="90d">90 дней</option><option value="365d">1 год</option></select>'+
     '<div class="err" id="aErr"></div><div class="actions"><button class="btn" id="aOk">Создать</button><button class="btn ghost" id="aNo">Отмена</button></div>');
-  $("aNo").onclick=closeModal;
+  $("aNo").onclick=closeModal; longNameHint($("aName"), $("aLong"));
   const go2=async()=>{ const n=$("aName").value.trim(); if(!nameOk(n)){ $("aErr").textContent="Имя: только латинские буквы, цифры, _ и - (до 32 символов)"; $("aErr").classList.add("on"); return; }
     if (clients.some(c=>c.name===n)){ $("aErr").textContent="Пользователь с таким именем уже есть"; $("aErr").classList.add("on"); return; }
     const b=$("aOk"); b.disabled=true; b.innerHTML='<span class="spin"></span> Создаю…';
@@ -1279,19 +1280,38 @@ $("uAdd").onclick = () => {
     catch(e){ $("aErr").textContent=e.message; $("aErr").classList.add("on"); b.disabled=false; b.textContent="Создать"; } };
   $("aOk").onclick=go2; $("aName").onkeydown=e=>{ if(e.key==="Enter") go2(); };
 };
+// Android-приложение AmneziaWG берёт имя туннеля из имени файла и не импортирует
+// файл, если имя длиннее 15 символов (установщик 6.5.0 тоже предупреждает).
+const LONGNAME="Имя длиннее 15 символов: приложение AmneziaWG на Android не импортирует такой файл (QR-код работает). Лучше короче.";
+function longNameHint(inp, el){ const f=()=>{ el.textContent=inp.value.trim().length>15?LONGNAME:""; }; inp.addEventListener("input",f); f(); }
+function expText(c){ if(!c||!c.expiresAt) return "бессрочно"; const left=c.expiresAt-clientsNow; if(left<=0) return "истёк";
+  const d=new Date(c.expiresAt*1000); return "до "+d.toLocaleDateString("ru-RU")+" "+d.toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"})+" (осталось "+(left<86400?Math.ceil(left/3600)+" ч":Math.ceil(left/86400)+" дн")+")"; }
 function editUser(n){
+  const cl=clients.find(c=>c.name===n);
   modal('<h2>Пользователь '+esc(n)+'</h2><label>Новое имя</label><input type="text" id="eName" value="'+esc(n)+'" maxlength="32">'+
+    '<p class="note" id="eLong" style="color:var(--warn)"></p>'+
     '<p class="note">Ключ при переименовании не меняется — на устройстве ничего переделывать не нужно.</p><div class="err" id="eErr"></div>'+
     '<div class="actions"><button class="btn" id="eSave">Сохранить имя</button><button class="btn ghost" id="eNo">Закрыть</button></div><hr>'+
+    '<h2 style="font-size:15px">Срок действия</h2><p>Сейчас: <b id="eExpNow">'+esc(expText(cl))+'</b></p>'+
+    '<p class="note">Ключ не меняется — пользователю ничего делать не нужно. «+7 дней» и другие кнопки прибавляют к текущему сроку (истёкшему — от сегодняшнего дня).</p>'+
+    '<div class="actions" style="flex-wrap:wrap"><button class="btn ghost small" data-ext="7d">+7 дней</button><button class="btn ghost small" data-ext="30d">+30 дней</button><button class="btn ghost small" data-ext="90d">+90 дней</button><button class="btn ghost small" data-ext="365d">+1 год</button><button class="btn ghost small" data-ext="">Бессрочно</button></div>'+
+    '<div class="err" id="eExpErr"></div><hr>'+
     '<h2 style="font-size:15px">Перевыпустить ключ</h2><p class="note">Будет создан новый ключ и QR-код. Старый ключ сразу перестанет работать — на устройстве пользователя нужно будет заменить подключение. Используйте, если ключ мог попасть к посторонним.</p>'+
     '<div class="actions"><button class="btn ghost danger" id="eRe">Перевыпустить ключ</button></div>');
   $("eNo").onclick=closeModal;
+  longNameHint($("eName"), $("eLong"));
+  $("mBody").querySelectorAll("button[data-ext]").forEach(b=>b.onclick=async()=>{ const v=b.dataset.ext, er=$("eExpErr"), t=b.textContent; er.classList.remove("on");
+    b.disabled=true; b.innerHTML='<span class="spin"></span>';
+    try { await call("/api/m/expiry",{id:cur.id,name:n,action:v?"extend":"clear",expires:v}); await loadClients();
+      $("eExpNow").textContent=expText(clients.find(c=>c.name===n)); toast(v?"Срок продлён: "+n:"Пользователь "+n+" теперь бессрочный"); }
+    catch(e){ er.textContent=e.message; er.classList.add("on"); }
+    finally { b.disabled=false; b.textContent=t; } });
   $("eSave").onclick=async()=>{ const nn=$("eName").value.trim(); if(nn===n){ closeModal(); return; }
     if(!nameOk(nn)){ $("eErr").textContent="Имя: только латинские буквы, цифры, _ и - (до 32 символов)"; $("eErr").classList.add("on"); return; }
     const b=$("eSave"); b.disabled=true; b.innerHTML='<span class="spin"></span> Сохраняю…';
     try { await call("/api/m/rename",{id:cur.id,name:n,newName:nn}); closeModal(); toast("Переименовано: "+n+" → "+nn); loadClients(); }
     catch(e){ $("eErr").textContent=e.message; $("eErr").classList.add("on"); b.disabled=false; b.textContent="Сохранить имя"; } };
-  $("eRe").onclick=()=>confirmBox("Перевыпустить ключ «"+n+"»?", "Старый ключ перестанет работать сразу. Пользователю нужно будет заново отсканировать QR-код.", "Перевыпустить", async()=>{
+  $("eRe").onclick=()=>confirmBox("Перевыпустить ключ «"+n+"»?", "Старый ключ перестанет работать сразу. Пользователю нужно будет заново отсканировать QR-код. Срок действия сохранится.", "Перевыпустить", async()=>{
     const c=await call("/api/m/reissue",{id:cur.id,name:n}); keyModal(c,"Новый ключ готов. Старый больше не работает."); loadClients(); return KEEP;
   }, true);
 }

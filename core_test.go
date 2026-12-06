@@ -267,3 +267,13 @@ func TestRUZoneFetch(t *testing.T) {
 		t.Fatal("список с октетом больше 255 принят")
 	}
 }
+
+// Срок: установщик с 6.4.0 отвергает ведущий ноль (07d) и ноль.
+func TestExpiresRe(t *testing.T) {
+	for s, ok := range map[string]bool{"1d": true, "30d": true, "12h": true, "4w": true, "9999d": true,
+		"07d": false, "0d": false, "30": false, "30m": false, "10000d": false, "": false, "1d;reboot": false} {
+		if expiresRe.MatchString(s) != ok {
+			t.Errorf("expiresRe(%q) = %v", s, !ok)
+		}
+	}
+}
