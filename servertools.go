@@ -207,7 +207,7 @@ echo "@@NOHS"`, peerConf, extra, r.Port, restart), nil, 2*time.Minute)
 
 // ---------- исправления безопасности ----------
 
-const secCheckCmd = `echo "@@IPG $(systemctl is-enabled amneziawg-ipopts-guard.service 2>/dev/null || echo no)"
+const secCheckCmd = `echo "@@IPG $(systemctl is-enabled amneziawg-ipopts-guard.service 2>/dev/null | head -1)"
 echo "@@APT $(dpkg-query -W -f='${Version}' apt 2>/dev/null)"
 C=/etc/amnezia/amneziawg/awg0.conf
 echo "@@S4 $(sed -n -E 's/^[[:space:]]*S4[[:space:]]*=[[:space:]]*([0-9]+).*/\1/p' $C 2>/dev/null | tail -1)"
@@ -288,7 +288,8 @@ func handleSecFix(m *mctx, r toolReq) (any, error) {
 	}
 	out, se, _, err := c.lockedRun(`export DEBIAN_FRONTEND=noninteractive
 echo "== Защита от CVE-2026-98432 (TCP с IP-опциями)"
-bash `+installerPath+` --yes --ipopts-guard 2>&1 | tail -6
+# режим --ipopts-guard работает только сам по себе: с --yes установщик отказывает
+bash `+installerPath+` --no-color --ipopts-guard 2>&1 | tail -6
 echo "== Обновление apt без повторных загрузок (CVE-2026-109518)"
 O="-o Acquire::Retries=0 -o DPkg::Lock::Timeout=600 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold"
 apt-get -q $O update >/dev/null 2>&1 && apt-get -q -y $O install --only-upgrade apt 2>&1 | tail -3
