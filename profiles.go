@@ -348,6 +348,13 @@ func saveProfile(p Profile) (*Profile, error) {
 func keepSecrets(n *ServerCfg, old ServerCfg) {
 	if n.Password == "" && n.Key == "" {
 		n.Password, n.Key, n.KeyPass = old.Password, old.Key, old.KeyPass
+		return
+	}
+	// Новый пароль без ключа не стирает сохранённый ключ: на сервере может быть
+	// включён вход только по ключу («Вход на серверы»), и без ключа программа
+	// потеряла бы доступ. Ключ пробуется первым, пароль — следом.
+	if n.Key == "" && old.Key != "" && n.Host == old.Host {
+		n.Key, n.KeyPass = old.Key, old.KeyPass
 	}
 }
 

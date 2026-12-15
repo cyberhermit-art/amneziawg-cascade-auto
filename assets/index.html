@@ -441,6 +441,12 @@ u.ru{background:var(--ru)} u.eu{background:var(--eu)} u.ex{background:var(--ex)}
           <div class="mrow"><div><b>Удалить VPN с сервера</b><span>Полностью удаляет AmneziaWG. Зарубежный трафик перестанет работать.</span></div><button class="btn ghost small danger" data-mt="uninstall" data-s="ex">Удалить…</button></div>
         </div>
       </div>
+      <h2 class="sect">Вход на серверы и сканирование портов</h2>
+      <div class="card">
+        <p class="hint">Боты круглые сутки перебирают адреса интернета: стучатся в SSH и подбирают пароли, пробуют закрытые порты. Порт VPN им не виден — AmneziaWG не отвечает на чужие пакеты, — а остальные порты закрывает UFW. Открыт только SSH: в него и ломятся. Надёжнее всего — <b>вход только по ключу</b>: тогда подбирать пароль бесполезно. fail2ban ещё и банит подборщиков. Если включён агент, он сообщит в Telegram о входе на сервер с нового адреса.</p>
+        <div class="tablewrap"><table class="tbl" id="guardTable"><thead><tr><th>Сервер</th><th>Неудачные входы в SSH<br><span class="note">сутки / неделя</span></th><th>Стук в закрытые порты<br><span class="note">сутки / неделя</span></th><th>Вход по паролю</th><th>fail2ban</th><th class="r"></th></tr></thead><tbody><tr><td colspan="6" class="empty">Проверяю…</td></tr></tbody></table></div>
+        <p class="note" id="guardKey" style="margin-top:8px"></p>
+      </div>
       <h2 class="sect">Исправления безопасности</h2>
       <div class="card">
         <p class="hint">Серверы, поставленные до 3 ноября 2026, не получили защиту от уязвимости ядра CVE-2026-98432 (правило, отбрасывающее TCP-пакеты с IP-опциями) и обновление apt против CVE-2026-109518. Программа поставит их на работающий сервер — VPN не прерывается.</p>
@@ -544,6 +550,7 @@ u.ru{background:var(--ru)} u.eu{background:var(--eu)} u.ex{background:var(--ex)}
           <label class="bpreset"><input type="checkbox" id="agHealth" checked><div><b>Сбои каскада</b><span style="font-family:inherit">VPN на RU не работает, зарубежный сервер не отвечает в туннеле, через выход не проходит трафик, сервер RU или транзит пропал со связи.</span></div></label>
           <label class="bpreset"><input type="checkbox" id="agExpOn" checked><div><b>Истекает срок у пользователя</b><span style="font-family:inherit">Предупредить за <select id="agExp" style="padding:2px 4px;border:1px solid var(--line);border-radius:5px;background:var(--field);color:var(--ink)"><option value="1">1 день</option><option value="3" selected>3 дня</option><option value="7">7 дней</option></select> и когда срок истёк.</span></div></label>
           <label class="bpreset"><input type="checkbox" id="agLimits" checked><div><b>Лимиты трафика</b><span style="font-family:inherit">При 80% и 100% месячного лимита (лимиты — в карточке справа).</span></div></label>
+          <label class="bpreset"><input type="checkbox" id="agLogins" checked><div><b>Вход на сервер по SSH</b><span style="font-family:inherit">Сообщение, когда кто-то вошёл на сервер с адреса, с которого раньше не входили (за 60 дней). Чужой вход виден сразу.</span></div></label>
           <label class="bpreset"><input type="checkbox" id="agRep" checked><div><b>Репутация адресов</b><span style="font-family:inherit">Раз в сутки: не помечен ли адрес выхода или RU как VPN/прокси, не сменилась ли страна (по базе ip-api.com).</span></div></label>
           <h3 style="font-size:13.5px;margin:14px 0 4px">Управление через бота</h3>
           <label class="bpreset"><input type="checkbox" id="agBot"><div><b>Пользователи через Telegram</b><span style="font-family:inherit">Бот отвечает в вашем чате на команды: /users — список и состояние, /add — добавить пользователя (спросит имя и срок), нажатие на имя или /get — QR-код, файл .conf и ссылка vpn://, /del — удалить (с подтверждением), /extend — продлить срок без смены ключа, /status — состояние каскада. Работает на сервере RU постоянно. Отвечает только в указанном чате — но любой, у кого есть доступ к этому чату, сможет управлять пользователями.</span></div></label>
@@ -975,7 +982,7 @@ function renderMaint(){ if(!cur) return; $("mtRuHost").textContent=cur.ruHost; $
   document.querySelectorAll('[data-s="eu"]').forEach(b=>b.disabled=!cur.euHost);
   // «Второй IP» — только у сервера, с которого трафик выходит в интернет
   document.querySelectorAll('[data-exitip]').forEach(r=>r.classList.toggle("hidden", r.dataset.exitip !== (cur.exHost?"ex":"eu")));
-  loadSec(); }
+  loadSec(); loadGuard(); }
 document.querySelector(".maint").onclick = e => {
   const b=e.target.closest("button[data-mt]"); if(!b||!cur) return;
   const t=b.dataset.s, act=b.dataset.mt;
@@ -1514,6 +1521,60 @@ function secKmod(x, t){
     default: return '<span class="note">'+(v||"?")+'</span>';
   }
 }
+// ===== вход на серверы (SSH) и сканирование портов =====
+let guardRows=[];
+const nf=n=>(+n||0).toLocaleString("ru-RU");
+async function loadGuard(){
+  if (!cur) return; const id=cur.id, tb=$("guardTable").tBodies[0];
+  try { const r=await call("/api/m/guard-get",{id}); if(!cur||cur.id!==id) return; guardRows=r.rows||[];
+    tb.innerHTML=guardRows.map(x=>{ const t=x.role.toLowerCase();
+      if (x.error) return '<tr><td><b>'+esc(SRVN(t))+'</b></td><td colspan="5"><span class="note">'+esc(x.error)+'</span></td></tr>';
+      const pw = x.password ? '<span style="color:var(--err)">разрешён</span>' : '<span style="color:var(--ok)">нет, только ключ</span>';
+      const f2 = x.f2b==="active" ? '<span style="color:var(--ok)">работает</span><div class="note">забанено сейчас: '+nf(x.banned)+', всего: '+nf(x.banTotal)+'</div>' : x.f2b==="inactive" ? '<span class="note">выключен</span>' : '<span class="note">не установлен</span>';
+      const blk = /off/i.test(x.ufwLog||"") ? '<span class="note">журнал UFW выключен</span>' : nf(x.b24)+' / '+nf(x.b7)+'<div class="note">адресов за неделю: '+nf(x.bu7)+'</div>';
+      const partial = x.since && x.now && x.now-x.since < 7*86400 ? ' <span class="note" title="Журнал на сервере короче недели">(журнал с '+new Date(x.since*1000).toLocaleDateString("ru-RU")+')</span>' : '';
+      return '<tr><td><b>'+esc(SRVN(t))+'</b> <span class="note">'+esc(hostOf(t)||"")+'</span></td>'+
+        '<td>'+nf(x.f24)+' / '+nf(x.f7)+partial+'<div class="note">адресов за неделю: '+nf(x.u7)+'</div></td><td>'+blk+'</td><td>'+pw+'</td><td>'+f2+'</td>'+
+        '<td class="r"><div class="acts"><button class="btn ghost small" data-gd="'+t+'">Подробнее</button>'+
+        (x.password ? '<button class="btn small" data-gk="'+t+'">Только по ключу</button>' : (x.dropIn ? '<button class="btn ghost small" data-gp="'+t+'">Разрешить пароль</button>' : ''))+
+        (x.f2b==="active" ? '<button class="btn ghost small" data-gf="'+t+'" data-on="0">Выключить fail2ban</button>' : (x.password ? '<button class="btn ghost small" data-gf="'+t+'" data-on="1">Включить fail2ban</button>' : ''))+
+        '</div></td></tr>'; }).join("");
+    const withKey=guardRows.filter(x=>x.hasKey).map(x=>x.role.toLowerCase());
+    $("guardKey").innerHTML = withKey.length ? 'SSH-ключ этого каскада хранится в профиле программы (зашифрован средствами Windows). <a href="#" id="gKeySave">Сохранить копию ключа</a> — без неё, если пропадёт компьютер или профиль, войти на сервер с паролем будет нельзя: только через консоль в панели хостера.' : '';
+    if (withKey.length) $("gKeySave").onclick=e=>{ e.preventDefault(); saveSSHKey(withKey[0]); };
+  } catch(e){ tb.innerHTML='<tr><td colspan="6" class="empty">'+esc(e.message)+'</td></tr>'; }
+}
+async function saveSSHKey(t){
+  try { const r=await call("/api/m/guard-key-export",{id:cur.id,target:t}); saveBlob(r.file, new Blob([r.key],{type:"application/octet-stream"}));
+    toast("Ключ сохранён в «Загрузки»: "+r.file+". Храните его как пароль."); } catch(e){ toast(e.message,true); }
+}
+function guardDetails(t){
+  const x=guardRows.find(r=>r.role.toLowerCase()===t); if(!x) return;
+  const dt=s=>new Date(s*1000).toLocaleString("ru-RU",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
+  const ips = x.ips.length ? '<table class="tbl"><thead><tr><th>Адрес</th><th>Страна</th><th class="r">Неудачных входов</th></tr></thead><tbody>'+x.ips.map(i=>'<tr><td>'+esc(i.ip)+'</td><td>'+esc(i.country||"—")+'</td><td class="num">'+nf(i.count)+'</td></tr>').join("")+'</tbody></table>' : '<p class="note">Неудачных входов за неделю нет.</p>';
+  const ports = x.ports.length ? '<table class="tbl"><thead><tr><th>Порт</th><th class="r">Попыток</th></tr></thead><tbody>'+x.ports.map(i=>'<tr><td>'+esc(i.port)+'</td><td class="num">'+nf(i.count)+'</td></tr>').join("")+'</tbody></table>' : '<p class="note">'+(/off/i.test(x.ufwLog||"")?'Журнал UFW выключен.':'Записей нет.')+'</p>';
+  const logins = x.logins.length ? '<table class="tbl"><thead><tr><th>Когда</th><th>Пользователь</th><th>Адрес</th><th>Как</th></tr></thead><tbody>'+x.logins.map(i=>'<tr><td>'+dt(i.time)+'</td><td>'+esc(i.user)+'</td><td>'+esc(i.ip)+' <span class="note">'+esc(i.country||"")+'</span></td><td>'+(i.method==="publickey"?"ключ":i.method==="password"?"пароль":esc(i.method))+'</td></tr>').join("")+'</tbody></table>' : '<p class="note">Успешных входов за неделю нет.</p>';
+  modal('<h2>Вход на сервер: '+esc(SRVN(t))+'</h2>'+
+    '<h3 style="font-size:14px;margin:12px 0 6px">Кто подбирал пароль (неделя, первые 10)</h3>'+ips+
+    '<h3 style="font-size:14px;margin:14px 0 6px">В какие закрытые порты стучались (неделя)</h3>'+ports+
+    '<h3 style="font-size:14px;margin:14px 0 6px">Успешные входы (последние)</h3>'+logins+
+    '<p class="note" style="margin-top:8px">В успешных входах должны быть только ваши адреса (программа заходит на сервер с адреса этого компьютера). Чужой адрес — смените пароль сервера и включите вход только по ключу. Страны — по базе ip-api.com.</p>'+
+    '<div class="actions"><button class="btn ghost" id="gdClose">Закрыть</button></div>'); $("mBody").parentElement.classList.add("wide"); $("gdClose").onclick=closeModal;
+}
+$("guardTable").onclick=e=>{ const b=e.target.closest("button"); if(!b) return; const d=b.dataset;
+  if (d.gd) guardDetails(d.gd);
+  if (d.gk){ const t=d.gk;
+    confirmBox("Вход только по ключу: "+SRVN(t)+"?", "Программа создаст SSH-ключ (или возьмёт уже сохранённый в профиле), добавит его на сервер, проверит вход по ключу и только потом запретит вход по паролю. Если проверка не пройдёт, всё останется как было. Пароль останется в профиле — вернуть вход по паролю можно здесь же. Сразу после включения сохраните копию ключа.", "Включить", async()=>{
+      const r=await call("/api/m/guard-keyonly",{id:cur.id,target:t,enable:true}); await loadProfiles(); loadGuard();
+      modal('<h2>Готово: '+esc(SRVN(t))+' — вход только по ключу</h2><p>Пароли сервер больше не принимает, подбирать их бесполезно. Программа входит по ключу из профиля.</p><div class="hintbox"><b>Сохраните копию ключа</b> в надёжное место (не в облако без шифрования). Без неё, если пропадёт этот компьютер или профиль, на сервер можно будет зайти только через консоль в панели хостера.</div><div class="actions"><button class="btn" id="gkSave">Сохранить ключ</button><button class="btn ghost" id="gkClose">Закрыть</button></div>');
+      $("gkSave").onclick=()=>saveSSHKey(t); $("gkClose").onclick=closeModal; return KEEP; }); }
+  if (d.gp){ const t=d.gp;
+    confirmBox("Разрешить вход по паролю: "+SRVN(t)+"?", "Сервер снова будет принимать пароль — боты смогут его подбирать. Ключ в профиле останется.", "Разрешить", async()=>{
+      await call("/api/m/guard-keyonly",{id:cur.id,target:t,enable:false}); toast("Вход по паролю разрешён"); loadGuard(); }); }
+  if (d.gf){ const t=d.gf, on=d.on==="1";
+    runSimple("fail2ban: "+SRVN(t), on?"Устанавливаю fail2ban и включаю защиту SSH (до пары минут)…":"Выключаю fail2ban…", async()=>{ await call("/api/m/guard-f2b",{id:cur.id,target:t,enable:on}); loadGuard();
+      return {ok:true, text:on?"fail2ban работает: адрес, который ошибся с паролем 5 раз за 10 минут, банится на час, при повторах — дольше (до недели). Адреса этого компьютера и серверов каскада не банятся.":"fail2ban выключен."}; }); }
+};
 async function loadSec(){
   if (!cur) return; const id=cur.id, tb=$("secTable").tBodies[0];
   try { const r=await call("/api/m/sec-get",{id}); if(!cur||cur.id!==id) return;
@@ -1639,7 +1700,7 @@ async function loadExp(){
     const r=await call("/api/m/agent-get",{id}); if(!cur||cur.id!==id) return; agState=r;
     const pill=$("agState"); pill.className="pill "+(r.configured?(r.active?"ok":"err"):""); pill.querySelector("span").textContent=r.configured?(r.active?"включён":"не работает"):"выключен";
     $("agToken").value=""; $("agToken").placeholder=r.tokenMasked||"123456789:AA…"; $("agChat").value=r.chat||"";
-    if (r.configured){ $("agHealth").checked=r.health; $("agExpOn").checked=r.expiry>0; if(r.expiry>0) $("agExp").value=String(r.expiry); $("agLimits").checked=r.limits; $("agRep").checked=r.rep;
+    if (r.configured){ $("agHealth").checked=r.health; $("agExpOn").checked=r.expiry>0; if(r.expiry>0) $("agExp").value=String(r.expiry); $("agLimits").checked=r.limits; $("agRep").checked=r.rep; $("agLogins").checked=r.logins!==false;
       $("agBot").checked=!!r.bot; $("agBackup").value=r.backup; $("agHour").value=String(((r.hourUtc+tzOff)%24+24)%24); }
     $("agOff").classList.toggle("hidden",!r.configured); $("agTest").disabled=!r.configured; $("agBak").disabled=!r.configured;
     $("agInfo").textContent = "Агент ставится на серверы: "+(r.servers||[]).map(x=>SRVNAME[x]).join(", ")+"."+(r.configured&&r.lastRunAge>=0?" Последняя проверка на RU: "+fmtAgo(r.lastRunAge)+".":"")+(r.bot?(r.botActive?" Бот работает.":" Бот включён, но не запущен — нажмите «Сохранить и включить» ещё раз."):"")+(r.lastError?" Последняя ошибка Telegram: "+r.lastError:"");
@@ -1665,7 +1726,7 @@ $("mpOn").onclick=async()=>{ const b=$("mpOn"), t=b.textContent; b.disabled=true
 $("mpOff").onclick=()=>confirmBox("Выключить MTProto-прокси?","Прокси будет удалён с сервера RU, ссылки на него перестанут работать.","Выключить",async()=>{ await call("/api/m/mtproto-set",{id:cur.id, enable:false}); toast("Прокси выключен"); loadMTP(); },true);
 $("mpCopy").onclick=async()=>{ try{ await navigator.clipboard.writeText($("mpUri").value); }catch(_){ $("mpUri").select(); document.execCommand("copy"); } toast("Ссылка скопирована"); };
 function agBody(){ const lh=+$("agHour").value; return {id:cur.id, token:$("agToken").value.trim(), chat:$("agChat").value.trim(), health:$("agHealth").checked,
-  expiry:$("agExpOn").checked?+$("agExp").value:0, limits:$("agLimits").checked, rep:$("agRep").checked, bot:$("agBot").checked, backup:$("agBackup").value, hourUtc:((lh-tzOff)%24+24)%24}; }
+  expiry:$("agExpOn").checked?+$("agExp").value:0, limits:$("agLimits").checked, rep:$("agRep").checked, logins:$("agLogins").checked, bot:$("agBot").checked, backup:$("agBackup").value, hourUtc:((lh-tzOff)%24+24)%24}; }
 async function agDo(btn, busy, url, body, okMsg){
   const er=$("agErr"); er.classList.remove("on"); const t=btn.textContent; btn.disabled=true; btn.innerHTML='<span class="spin"></span> '+busy;
   try { const r=await call(url, body); const bad=agResults(r.results); if(bad){ er.textContent=bad; er.classList.add("on"); } else if(okMsg) toast(okMsg); return r; }

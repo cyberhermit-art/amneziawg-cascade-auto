@@ -1163,6 +1163,7 @@ func registerManage(mux *http.ServeMux) {
 		registerMTProto(mux)
 		registerServerTools(mux)
 		registerRegenFiles(mux)
+		registerGuard(mux)
 	}
 	mux.HandleFunc("/api/m/routing-update", mapi(mRoutingUpdate))
 	registerAWGUpdate(mux)

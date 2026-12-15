@@ -47,6 +47,7 @@ type agentReq struct {
 	Expiry  int                `json:"expiry"` // за сколько дней предупреждать; 0 — не следить
 	Limits  bool               `json:"limits"`
 	Rep     bool               `json:"rep"`
+	Logins  bool               `json:"logins"` // вход по SSH с нового адреса
 	Bot     bool               `json:"bot"`    // бот-управление пользователями (только на сервере RU)
 	Backup  string             `json:"backup"` // off | daily | weekly
 	HourUTC int                `json:"hourUtc"`
@@ -126,7 +127,7 @@ func handleAgentGet(m *mctx, _ agentReq) (any, error) {
 		"configured": kv["TG_TOKEN"] != "", "active": s["ACTIVE"] == "active", "lastRunAge": age,
 		"tokenMasked": masked, "chat": kv["TG_CHAT"],
 		"bot": kv["BOT"] == "1", "botActive": s["BOT"] == "active",
-		"health": kv["A_HEALTH"] != "0", "expiry": exp, "limits": kv["A_LIMITS"] != "0", "rep": kv["A_REP"] != "0",
+		"health": kv["A_HEALTH"] != "0", "expiry": exp, "limits": kv["A_LIMITS"] != "0", "rep": kv["A_REP"] != "0", "logins": kv["A_LOGINS"] != "0",
 		"backup": orDefault(kv["BACKUP"], "off"), "hourUtc": hour,
 		"servers": agentServers(m.p), "lastError": strings.TrimSpace(lastErr),
 	}, nil
@@ -153,7 +154,7 @@ func agentConfText(p *Profile, role string, r agentReq) string {
 	lines := []string{
 		"# AmneziaWG Cascade: настройки агента (пишет программа)",
 		"TG_TOKEN=" + shq(r.Token), "TG_CHAT=" + shq(r.Chat), "NAME=" + shq(p.Name),
-		"A_HEALTH=" + b01(r.Health), "A_EXPIRY=" + strconv.Itoa(r.Expiry), "A_LIMITS=" + b01(r.Limits), "A_REP=" + b01(r.Rep),
+		"A_HEALTH=" + b01(r.Health), "A_EXPIRY=" + strconv.Itoa(r.Expiry), "A_LIMITS=" + b01(r.Limits), "A_REP=" + b01(r.Rep), "A_LOGINS=" + b01(r.Logins),
 		"BACKUP=" + r.Backup, "HOUR_UTC=" + strconv.Itoa(r.HourUTC), "BOT=" + b01(r.Bot && role == "RU"),
 	}
 	switch role {

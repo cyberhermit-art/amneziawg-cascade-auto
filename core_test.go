@@ -277,3 +277,48 @@ func TestExpiresRe(t *testing.T) {
 		}
 	}
 }
+
+func TestParseGuard(t *testing.T) {
+	r := parseGuard("RU", "@@NOW 100\n@@F24 2\n@@F7 3\n@@U7 2\n@@IP 2 1.2.3.4\n@@IP 1 5.6.7.8\n@@OK 50 root 7.7.7.7 password\n@@OK 60 root 7.7.7.7 publickey\n@@PA no\n@@PRL without-password\n@@DROPIN 1\n@@F2B active\n@@BANNED 4\n@@B24 9\n@@PORT 5 tcp/3389\n")
+	if r.F24 != 2 || r.F7 != 3 || len(r.IPs) != 2 || r.IPs[0].IP != "1.2.3.4" || r.Password || !r.DropIn || r.F2B != "active" || r.Banned != 4 || r.B24 != 9 || len(r.Ports) != 1 {
+		t.Fatalf("parseGuard: %+v", r)
+	}
+	if len(r.Logins) != 2 || r.Logins[0].Method != "publickey" {
+		t.Fatalf("входы не по убыванию времени: %+v", r.Logins)
+	}
+	if parseGuard("EU", "@@PA yes\n").F2B != "none" || !parseGuard("EU", "@@PA yes\n").Password {
+		t.Fatal("значения по умолчанию")
+	}
+}
+
+// Ключ, созданный программой, читается обратно и годится для входа по SSH.
+func TestNewSSHKey(t *testing.T) {
+	k, err := newSSHKey("amneziawg-cascade test")
+	if err != nil || !strings.Contains(k, "OPENSSH PRIVATE KEY") {
+		t.Fatalf("newSSHKey: %v", err)
+	}
+	s, err := parseKey(k, "")
+	if err != nil || s.PublicKey().Type() != "ssh-ed25519" {
+		t.Fatalf("parseKey: %v", err)
+	}
+}
+
+// Новый пароль без ключа не стирает ключ (на сервере может быть вход только по ключу).
+func TestKeepSecrets(t *testing.T) {
+	old := ServerCfg{Host: "1.1.1.1", Password: "p", Key: "K"}
+	n := ServerCfg{Host: "1.1.1.1", Password: "p2"}
+	keepSecrets(&n, old)
+	if n.Key != "K" || n.Password != "p2" {
+		t.Fatalf("ключ потерян: %+v", n)
+	}
+	n = ServerCfg{Host: "2.2.2.2", Password: "p2"}
+	keepSecrets(&n, old)
+	if n.Key != "" {
+		t.Fatal("ключ от старого адреса перенесён на новый сервер")
+	}
+	n = ServerCfg{Host: "1.1.1.1"}
+	keepSecrets(&n, old)
+	if n.Key != "K" || n.Password != "p" {
+		t.Fatalf("пустые поля: %+v", n)
+	}
+}

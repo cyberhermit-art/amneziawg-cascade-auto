@@ -176,6 +176,31 @@ do_backup() {
     tgfile "$out" "Резервная копия сервера $(hostname -s) ($(date '+%d.%m.%Y')). Восстановить: вкладка «Резервные копии» в программе (положите архив в папку копий профиля как ru.tar.gz / eu.tar.gz / ex.tar.gz)."
     local rc=$?; rm -rf "$t"; return $rc
 }
+# Сервер, на котором работает агент, — для сообщений.
+srvlabel() { if [ "$ROLE" = ru ]; then echo "сервер RU"; elif [ "$WATCH_PEER" = mid_host ]; then echo "выход"; else echo "сервер EU"; fi; }
+
+# Успешный вход по SSH с адреса, с которого раньше не входили (60 дней), —
+# сообщение в Telegram: чужой вход виден сразу. Первый запуск только запоминает адреса.
+check_logins() {
+    [ "${A_LOGINS:-1}" = 1 ] || return 0
+    local K="$ST/ssh-known" L="$ST/ssh-last" since first=0 t u ip m
+    since=$(cat "$L" 2>/dev/null)
+    [[ "$since" =~ ^[0-9]+$ ]] || { first=1; since=$((NOW - 30*86400)); }
+    touch "$K"
+    journalctl -q -o short-unix --no-pager -t sshd -t sshd-session --since "@$since" 2>/dev/null \
+        | awk '/ Accepted /{ u=""; m=""; ip=""; n=split($0, f, " ")
+                for (i = 1; i <= n; i++) { if (f[i]=="Accepted") m=f[i+1]; if (f[i]=="for" && u=="") u=f[i+1]; if (f[i]=="from") ip=f[i+1] }
+                if (ip != "") print int($1), u, ip, m }' \
+        | while read -r t u ip m; do
+            if ! awk -v ip="$ip" '$1==ip {f=1} END {exit !f}' "$K"; then
+                [ "$first" = 1 ] || tg "🔑 Вход по SSH: $(srvlabel) ($(hostname -s)), пользователь $u с адреса $ip ($m), $(date -d "@$t" '+%d.%m %H:%M'). Если это не вы — смените пароль сервера и включите вход только по ключу (программа → «Сервер» → «Вход на серверы»)."
+            fi
+            awk -v ip="$ip" '$1!=ip' "$K" > "$K.tmp"; echo "$ip $t" >> "$K.tmp"; mv -f "$K.tmp" "$K"
+        done
+    echo "$NOW" > "$L"
+    awk -v c=$((NOW - 60*86400)) '$2>=c' "$K" > "$K.tmp" && mv -f "$K.tmp" "$K"
+}
+
 check_backup() {
     [ "$BACKUP" = daily ] || [ "$BACKUP" = weekly ] || return 0
     [ "$(date -u +%-H)" = "$HOUR_UTC" ] || return 0
@@ -193,6 +218,7 @@ run)
     else
         [ "$A_HEALTH" = 1 ] && check_watch
     fi
+    check_logins
     check_backup
     date +%s > "$ST/last-run"
     ;;
