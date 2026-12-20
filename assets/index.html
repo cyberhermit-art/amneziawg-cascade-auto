@@ -589,6 +589,17 @@ u.ru{background:var(--ru)} u.eu{background:var(--eu)} u.ex{background:var(--ex)}
           </div>
           <p class="note" style="margin-top:8px">Ссылку можно отправить кому угодно: она даёт доступ только к Telegram. Бот присылает её по команде /proxy. Смена сайта для маскировки меняет секрет — старые ссылки перестанут работать.</p>
         </div>
+        <div class="card">
+          <h2 style="display:flex;align-items:center;gap:8px">Блокировка рекламы <span class="pill" id="abState"><i class="dot"></i><span>…</span></span></h2>
+          <p class="hint">Сервер RU отвечает «нет такого домена» на запросы к рекламным и следящим доменам (список <a href="https://github.com/hagezi/dns-blocklists" target="_blank" rel="noopener">HaGeZi</a>, обновляется раз в неделю). Работает для всех пользователей VPN сразу, <b>файлы подключения не меняются</b> и от «Доменов РФ» не зависит. Режутся баннеры, счётчики и следилки в сайтах и приложениях; рекламу YouTube и рекламу в лентах соцсетей так не убрать — она идёт с тех же адресов, что и сами видео и посты.</p>
+          <div class="row"><div><label for="abLevel">Список</label><select id="abLevel" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:7px;background:var(--field);color:var(--ink)"><option value="normal">Обычный — реклама, трекеры, вредоносные сайты (~180 тыс. доменов)</option><option value="light">Лёгкий — только самое очевидное (~90 тыс.), реже что-то ломается</option></select></div></div>
+          <label for="abAllow" style="margin-top:10px">Исключения — сайты, которые не блокировать (по одному в строке)</label>
+          <textarea id="abAllow" class="bta" style="height:70px" placeholder="например: ads.example.com" spellcheck="false"></textarea>
+          <div class="toolbar" style="margin:10px 0 0"><button class="btn small" id="abOn">Включить</button><button class="btn ghost small hidden" id="abSave">Сохранить исключения</button><button class="btn ghost small danger hidden" id="abOff">Выключить</button></div>
+          <div class="err" id="abErr"></div>
+          <p class="note" id="abInfo" style="margin-top:8px"></p>
+          <p class="note">Если на устройстве вручную задан «Частный DNS» по имени (dns.google и т. п.) или в браузере свой DNS-over-HTTPS — оно обходит блокировку. Если какой-то сайт или приложение перестали работать — добавьте его домен в исключения или выберите лёгкий список.</p>
+        </div>
       </div>
     </div>
 
@@ -1705,8 +1716,29 @@ async function loadExp(){
     $("agOff").classList.toggle("hidden",!r.configured); $("agTest").disabled=!r.configured; $("agBak").disabled=!r.configured;
     $("agInfo").textContent = "Агент ставится на серверы: "+(r.servers||[]).map(x=>SRVNAME[x]).join(", ")+"."+(r.configured&&r.lastRunAge>=0?" Последняя проверка на RU: "+fmtAgo(r.lastRunAge)+".":"")+(r.bot?(r.botActive?" Бот работает.":" Бот включён, но не запущен — нажмите «Сохранить и включить» ещё раз."):"")+(r.lastError?" Последняя ошибка Telegram: "+r.lastError:"");
   } catch(e){ $("agInfo").textContent=""; $("agErr").textContent=e.message; $("agErr").classList.add("on"); }
-  loadLimits(); loadMTP();
+  loadLimits(); loadMTP(); loadAdblock();
 }
+async function loadAdblock(){
+  const id=cur.id; $("abErr").classList.remove("on");
+  try { const r=await call("/api/m/adblock-get",{id}); if(!cur||cur.id!==id) return; abShow(r); }
+  catch(e){ $("abErr").textContent=e.message; $("abErr").classList.add("on"); }
+}
+function abShow(r){
+  const pill=$("abState"); pill.className="pill "+(r.enabled?(r.active?"ok":"err"):""); pill.querySelector("span").textContent=r.enabled?(r.active?"работает":"не работает"):"выключена";
+  if (r.enabled && r.level) $("abLevel").value=r.level;
+  $("abAllow").value=r.allow||"";
+  $("abOn").textContent=r.enabled?"Применить список":"Включить"; $("abSave").classList.toggle("hidden",!r.enabled); $("abOff").classList.toggle("hidden",!r.enabled);
+  $("abInfo").textContent = r.enabled ? "Блокируется доменов: "+(+r.domains||0).toLocaleString("ru-RU")+(r.updated?" · список от "+new Date(r.updated*1000).toLocaleDateString("ru-RU"):"")+(r.mode==="dns"?" · работает внутри DNS «Доменов РФ»":"") : "";
+}
+async function abDo(btn, busy, body, okMsg){
+  const er=$("abErr"); er.classList.remove("on"); const t=btn.textContent; btn.disabled=true; btn.innerHTML='<span class="spin"></span> '+busy;
+  try { const r=await call("/api/m/adblock-set", Object.assign({id:cur.id}, body)); abShow(r); toast(okMsg); }
+  catch(e){ er.textContent=e.message; er.classList.add("on"); }
+  finally { btn.disabled=false; if (btn.textContent.includes(busy.slice(0,6))) btn.textContent=t; }
+}
+$("abOn").onclick=()=>abDo($("abOn"),"Ставлю и скачиваю список…",{enable:true, level:$("abLevel").value, allow:$("abAllow").value},"Блокировка рекламы работает. На устройствах ничего делать не нужно.");
+$("abSave").onclick=()=>abDo($("abSave"),"Сохраняю…",{enable:true, save:true, level:$("abLevel").value, allow:$("abAllow").value},"Исключения сохранены");
+$("abOff").onclick=()=>confirmBox("Выключить блокировку рекламы?","DNS-запросы пользователей снова пойдут напрямую, как раньше.","Выключить",async()=>{ await call("/api/m/adblock-set",{id:cur.id, enable:false}); toast("Блокировка рекламы выключена"); loadAdblock(); });
 async function loadMTP(){
   const id=cur.id; $("mpErr").classList.remove("on");
   try { const r=await call("/api/m/mtproto-get",{id}); if(!cur||cur.id!==id) return; mtpShow(r); }

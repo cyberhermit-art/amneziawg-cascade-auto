@@ -322,3 +322,46 @@ func TestKeepSecrets(t *testing.T) {
 		t.Fatalf("пустые поля: %+v", n)
 	}
 }
+
+// Блокировщик рекламы: исключение убирает домен и его поддомены из списка,
+// а поддомен заблокированной зоны отвечает по-обычному через server=/d/#.
+func TestAdblockBuild(t *testing.T) {
+	s := string(adblockScript)
+	fn := func(name string) string {
+		a := strings.Index(s, name+"() {")
+		b := strings.Index(s[a:], "\n}\n")
+		return s[a : a+b+3]
+	}
+	d := t.TempDir()
+	_ = os.WriteFile(filepath.Join(d, "list.conf"), []byte("local=/ads.example.com/\nlocal=/x.ads.example.com/\nlocal=/tracker.net/\nlocal=/keep.org/\n"), 0o644)
+	_ = os.WriteFile(filepath.Join(d, "allow"), []byte("Ads.Example.com\n# комментарий\n*.mail.tracker.net\nне домен\n"), 0o644)
+	script := fn("level") + fn("build") + "\nbuild"
+	cmd := exec.Command("bash", "-c", script)
+	cmd.Env = append(os.Environ(), "D="+d, "ALLOW="+filepath.Join(d, "allow"), "LEVELF="+filepath.Join(d, "lvl"))
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("build: %v %s", err, out)
+	}
+	b, _ := os.ReadFile(filepath.Join(d, "block.conf"))
+	got := string(b)
+	for _, w := range []string{"local=/tracker.net/", "local=/keep.org/", "server=/ads.example.com/#", "server=/mail.tracker.net/#"} {
+		if !strings.Contains(got, w+"\n") {
+			t.Errorf("нет %q в\n%s", w, got)
+		}
+	}
+	if strings.Contains(got, "local=/ads.example.com/") || strings.Contains(got, "local=/x.ads.example.com/") {
+		t.Errorf("исключение осталось заблокированным:\n%s", got)
+	}
+}
+
+func TestParseAllow(t *testing.T) {
+	l, err := parseAllow("https://Ads.Example.com/path\n*.foo.ru, bar.org;bar.org\n\n")
+	if err != nil || strings.Join(l, " ") != "ads.example.com foo.ru bar.org" {
+		t.Fatalf("parseAllow: %v %v", l, err)
+	}
+	if _, err := parseAllow("rm -rf"); err == nil {
+		t.Fatal("мусор принят")
+	}
+	if _, err := parseAllow("$(reboot).ru"); err == nil {
+		t.Fatal("подстановка принята")
+	}
+}

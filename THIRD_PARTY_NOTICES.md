@@ -71,6 +71,14 @@ SOFTWARE.
 - dnsmasq itself (GPL-2.0/GPL-3.0, https://thekelleys.org.uk/dnsmasq/) is installed on the
   server from the operating system's package repository and is not distributed with this product.
 
+## 1d. Ad and tracker blocklists (downloaded at runtime, not distributed)
+
+- Source: https://github.com/hagezi/dns-blocklists — `dnsmasq/multi.txt` (Normal) or
+  `dnsmasq/light.txt` (Light), © Gerd Hagezi, GNU General Public License v3.0.
+- Used: only if «Блокировка рекламы» is enabled; the RU server downloads the list itself once a
+  week and serves it with dnsmasq. The lists are not modified (the user's own exceptions are
+  applied on the server) and are not distributed with this product.
+
 ---
 
 ## 2. Go supplementary libraries: golang.org/x/crypto, golang.org/x/sys

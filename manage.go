@@ -1164,6 +1164,7 @@ func registerManage(mux *http.ServeMux) {
 		registerServerTools(mux)
 		registerRegenFiles(mux)
 		registerGuard(mux)
+		registerAdblock(mux)
 	}
 	mux.HandleFunc("/api/m/routing-update", mapi(mRoutingUpdate))
 	registerAWGUpdate(mux)

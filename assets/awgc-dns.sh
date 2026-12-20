@@ -94,6 +94,8 @@ build() {
         echo "cache-size=10000"
         for s in $UP_DNS; do echo "server=$s"; done
         echo "conf-file=$D/domains.conf"
+        # блокировка рекламы (awgc-adblock.sh), если включена
+        [ -s /etc/awgc-adblock/block.conf ] && echo "conf-file=/etc/awgc-adblock/block.conf"
     } > "$D/dnsmasq.conf"
     if cmp -s "$D/domains.conf.new" "$D/domains.conf" 2>/dev/null; then rm -f "$D/domains.conf.new"; return 1; fi
     mv -f "$D/domains.conf.new" "$D/domains.conf"; return 0
@@ -207,6 +209,10 @@ enable)
     write_units
     systemctl enable --now awgc-dns-update.timer >/dev/null 2>&1
     systemctl enable awgc-dns >/dev/null 2>&1
+    # блокировка рекламы работала своей службой на том же адресе — теперь её список в нашем dnsmasq
+    if systemctl is-active --quiet awgc-adblock 2>/dev/null; then
+        systemctl disable --now awgc-adblock >/dev/null 2>&1; bash $A/awgc-adblock.sh unprepare >/dev/null 2>&1
+    fi
     systemctl restart awgc-dns
     check_running || { journalctl -u awgc-dns -n 5 --no-pager -o cat; die "DNS-сервер не запустился"; }
     cur=$(current_dns)
@@ -249,6 +255,8 @@ disable)
         done
     fi
     rm -f "$PREV"
+    # блокировка рекламы включена — она снова работает своей службой
+    [ -s /etc/awgc-adblock/list.conf ] && bash $A/awgc-adblock.sh apply >/dev/null 2>&1
     echo "@@OK"
     ;;
 status)
